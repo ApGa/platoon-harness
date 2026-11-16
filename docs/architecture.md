@@ -725,7 +725,8 @@ Each statement here is a promise with a test.
   write, the monitor's report of a child or a goal told again, names that event as its `cause` and is shown and handed over by its
   ref, so one act has one ref. Its data names the ref as `carries`, as a fold sees one event. A report repeats the child's
   `agent.finished`, its turn's last message, or else its `turn.ended` or `agent.ended`, and a goal told again its `agent.spawned`.
-  `reply_to` finds an entry by the ref it was shown by, and a message's cause is the entry it replies to or what it carries.
+  `reply_to` finds an entry by the ref it was shown by, one its caller wrote or may read, and a message's cause is the entry it
+  replies to or what it carries.
 
 **Injection** is `pull < next-turn < wake < steer`, set per channel on the reader's side, so an agent cannot buy a wake,
 and an agent creating a channel stops at `next-turn`. A person's message to an agent steers, whatever its reader's setting, so a

@@ -803,13 +803,14 @@ def _reads_whole(txn: Txn, stream: str) -> bool:
 
 
 def _replied(txn: Txn, ref: str) -> Entry:
-    """The entry readers were shown by `ref`, if the caller may read it. A miss and a denial answer alike, so a ref is
-    no oracle."""
+    """The entry readers were shown by `ref`, if the caller wrote it or may read it. A miss and a denial answer alike,
+    so a ref is no oracle."""
     deliveries = txn.view(Deliveries)
     for entry in deliveries.shown_by(ref):
         stream = entry.stream
-        if txn.view(Grants).permits(txn.me, "message.read", stream) and (
-            _reads_whole(txn, stream) or deliveries.addressed(txn.me.name, stream, entry.seq)
+        if entry.sender == f"@{txn.me.name}" or (
+            txn.view(Grants).permits(txn.me, "message.read", stream)
+            and (_reads_whole(txn, stream) or deliveries.addressed(txn.me.name, stream, entry.seq))
         ):
             return entry
     raise Refused("not_found", f"no message {ref}")
@@ -822,7 +823,7 @@ def send(txn: Txn, a: Send) -> dict[str, Any]:
     reply to those in its thread, and an entry to whom its `gist` names as `@agent`. Refused `not_permitted`
     when you cannot reach the target. Call `peers` for agents, `channel.list` for channels. `undeliverable` when the
     agent has ended: tell someone else. `queue_full` when its inbox is full: try later. `not_found` when `reply_to`
-    names nothing you can read. `conflict` once the session is closing, when it would reach nobody."""
+    names nothing you wrote or can read. `conflict` once the session is closing, when it would reach nobody."""
     session = txn.view(SessionRecord)
     if not session.accepting():
         raise Refused(

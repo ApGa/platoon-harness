@@ -1632,7 +1632,7 @@ platoon-harness message send --to STR --gist STR [OPTIONS] SESSION
 
 Send to `@agent`, `#channel` or `+group`.
 
-`--gist`, at most 280 characters, is what readers see first; put anything longer in `--body`. To reply, set `--to` to the entry's `sender` and `--reply-to` to its `ref`. A `threads` topic hands a reply to those in its thread, and an entry to whom its `--gist` names as `@agent`. Refused `not_permitted` when you cannot reach the target. Call `platoon-harness peers` for agents, `platoon-harness channel list` for channels. `undeliverable` when the agent has ended: tell someone else. `queue_full` when its inbox is full: try later. `not_found` when `--reply-to` names nothing you can read. `conflict` once the session is closing, when it would reach nobody.
+`--gist`, at most 280 characters, is what readers see first; put anything longer in `--body`. To reply, set `--to` to the entry's `sender` and `--reply-to` to its `ref`. A `threads` topic hands a reply to those in its thread, and an entry to whom its `--gist` names as `@agent`. Refused `not_permitted` when you cannot reach the target. Call `platoon-harness peers` for agents, `platoon-harness channel list` for channels. `undeliverable` when the agent has ended: tell someone else. `queue_full` when its inbox is full: try later. `not_found` when `--reply-to` names nothing you wrote or can read. `conflict` once the session is closing, when it would reach nobody.
 
 For example:
 

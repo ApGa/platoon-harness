@@ -103,6 +103,19 @@ async def test_reply_joins_the_thread_of_what_it_answers(kernel):
     assert sent[1].cause == (first["seq"],)
 
 
+async def test_an_author_may_reply_to_its_own_message(kernel):
+    alice, _ = await spawn(kernel, "alice"), await spawn(kernel, "bob")
+    await channel(kernel, "talk")
+    plan = await send(kernel, alice, "#talk", "plan")
+    note = await send(kernel, alice, "@bob", "a note")
+
+    await send(kernel, alice, "#talk", "plan, revised", reply_to=plan["ref"])
+    await send(kernel, alice, "@bob", "and another", reply_to=note["ref"])
+
+    revised, another = of_type(kernel, "message.sent")[-2:]
+    assert revised.data["thread"] == plan["ref"] and another.data["thread"] == note["ref"]
+
+
 async def test_a_reply_to_nothing_is_refused(kernel):
     alice = await spawn(kernel, "alice")
     await spawn(kernel, "bob")
