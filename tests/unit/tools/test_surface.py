@@ -182,7 +182,7 @@ async def test_a_schema_shows_only_what_a_model_should_see(every_tool):
     shown = {tool["title"]: tool["inputSchema"] for tool in list_tools(*every_tool)}
 
     assert "on" not in shown["wait"]["properties"] and "from" in shown["wait"]["properties"]
-    assert set(shown["channel.create"]["properties"]) == {"name", "kind", "readers", "writers", "delivery"}
+    assert set(shown["channel.create"]["properties"]) == {"name", "kind", "readers", "writers", "delivery", "notify"}
     assert "title" not in str(shown["wait"]) and "description" not in shown["session.status"]
 
 
@@ -220,7 +220,7 @@ async def test_read_only_is_set_honestly(every_tool):
     assert not hints["message.read"], "an agent's read moves its cursor and records exposure"
 
 
-CEILINGS = {"lead": 24_400, "worker": 23_500, "narrow": 7_000}
+CEILINGS = {"lead": 24_800, "worker": 23_850, "narrow": 7_000}
 
 
 @pytest.mark.parametrize("role", CEILINGS)
@@ -386,6 +386,20 @@ def test_notices_say_how_many_more_are_waiting():
     assert notices_text(handed, shell_name, OPS, OPS).splitlines()[1:] == [
         "- inbox/a@1 from @a: stop",
         "2 more are waiting: call `ph message.read`.",
+    ]
+
+
+def test_a_notice_says_an_entry_mentions_its_reader_or_is_in_a_thread_it_wrote_in():
+    items = [
+        {"ref": "channel/talk@2", "gist": "@b look", "sender": "@a", "body": None, "concern": "mention"},
+        {"ref": "channel/talk@3", "gist": "agreed", "sender": "@c", "body": None, "concern": "thread"},
+        {"ref": "channel/talk@4", "gist": "new plan", "sender": "@a", "body": None},
+    ]
+
+    assert notices_text({"items": items, "behind": 0}, shell_name, OPS, OPS).splitlines()[1:] == [
+        "- channel/talk@2 from @a, mentioning you: @b look",
+        "- channel/talk@3 from @c, in a thread you wrote in: agreed",
+        "- channel/talk@4 from @a: new plan",
     ]
 
 

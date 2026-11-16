@@ -41,6 +41,7 @@ Labels = Annotated[
     Field(description="What kind of work this is, by your team's labels, each with one of its values."),
 ]
 Injection = Literal["pull", "next-turn", "wake", "steer"]
+Notify = Literal["all", "threads"]
 Policy = Literal["ask", "deny", "allow"]
 
 WAKING: tuple[Injection, ...] = ("wake", "steer")

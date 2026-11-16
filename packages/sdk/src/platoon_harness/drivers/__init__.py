@@ -196,13 +196,15 @@ serialization whole, as none would be left to the union's guesses."""
 
 
 class Offered(Model):
-    """One entry handed over: its ref, who sent it, what a reader sees first, and whether it has a body, which
-    `blob.get` reads by its ref."""
+    """One entry handed over: its ref, who sent it, what a reader sees first, whether it has a body, which `blob.get`
+    reads by its ref, and why it concerns its reader where a `threads` topic said: it mentions it, or is in a thread it
+    wrote in."""
 
     ref: str
     gist: str
     sender: str | None = None
     body: bool = False
+    concern: Literal["mention", "thread"] | None = None
 
 
 class Delivery(Model):

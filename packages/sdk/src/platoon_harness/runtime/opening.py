@@ -217,7 +217,7 @@ def _settings(
 def _channel(name: str, channel: Any) -> dict[str, Any]:
     args = {"name": name, "kind": channel.kind, "delivery": channel.delivery}
     if isinstance(channel, Topic):
-        args |= {"history": channel.history, "coalesce": seconds(channel.coalesce or 0)}
+        args |= {"notify": channel.notify, "history": channel.history, "coalesce": seconds(channel.coalesce or 0)}
     elif isinstance(channel, Queue):
         args |= {"max_attempts": channel.max_attempts, "max_inflight": channel.max_inflight}
         args |= {key: seconds(given) for key in ("lease", "lease_max") if (given := getattr(channel, key)) is not None}

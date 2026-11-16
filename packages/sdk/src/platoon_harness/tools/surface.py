@@ -366,12 +366,15 @@ def refusal_text(refusal: Refusal, surface: Surface, ops: Collection[str], held:
     return "\n".join(lines)
 
 
+_CONCERNS = {"mention": ", mentioning you", "thread": ", in a thread you wrote in"}
+
+
 def _entries(handed: dict[str, Any], teach: Callable[[str], str]) -> list[str]:
     """Each entry handed over, by the ref of what it carries, which dedupes a repeat, then how to read what did not
     come with it."""
     lines = []
     for item in handed["items"]:
-        lines.append(f"- {item['ref']} from {item['sender']}: {item['gist']}")
+        lines.append(f"- {item['ref']} from {item['sender']}{_CONCERNS.get(item.get('concern'), '')}: {item['gist']}")
         if item["body"] and (reading := teach("It has a body: pass its ref as `ref` to `blob.get`.")):
             lines.append(f"  {reading}")
     if handed["behind"] and (behind := teach(f"{handed['behind']} more are waiting: call `message.read`.")):

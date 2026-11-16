@@ -1174,7 +1174,7 @@ async def test_the_palette_says_what_an_op_answered(root):
         await pilot.press("ctrl+p", *"channel create")
         await pilot.press("enter")
         await drawn(pilot, lambda text: "What sort of channel this is." in text)
-        await pilot.press(*"ideas", "enter", *"topic", "enter", "enter", "enter", "enter")
+        await pilot.press(*"ideas", "enter", *"topic", "enter", "enter", "enter", "enter", "enter")
         await until(lambda: of_type(owner, "channel.created"), owner)
         done = 'channel create: done. {"name":"#ideas","kind":"topic"}'
         await drawn(pilot, lambda _: any(notice.message == done for notice in app._notifications))

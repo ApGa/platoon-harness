@@ -835,3 +835,163 @@ async def test_a_redacted_body_leaves_the_rest_of_a_read_alone(kernel):
     page = await read(kernel, bob, "@bob", bodies=True)
 
     assert gists(page) == ["redacted later", "plain"] and page["entries"][0]["text"] is None
+
+
+# Notify by thread.
+
+
+def landing(kernel: Kernel, reader: str) -> dict[str, str]:
+    """What waits for `reader`, each gist with the delivery it would land by now."""
+    rows = result_of(kernel.query(kernel.runtime, "agent.unread", {"agent": reader}))["entries"]
+    return {row["gist"]: row["delivery"] for row in rows}
+
+
+async def threads(kernel: Kernel, **fields) -> None:
+    await channel(kernel, "talk", notify="threads", **fields)
+
+
+async def test_a_threads_topic_hands_a_new_thread_to_every_reader(kernel):
+    alice, _, _ = await spawn(kernel, "alice"), await spawn(kernel, "bob"), await spawn(kernel, "carol")
+    await threads(kernel)
+
+    await send(kernel, alice, "#talk", "plan")
+
+    assert landing(kernel, "bob")["plan"] != "pull" and landing(kernel, "carol")["plan"] != "pull"
+
+
+async def test_a_threads_topic_hands_a_reply_only_to_those_who_wrote_in_its_thread(kernel):
+    alice, bob, carol = await spawn(kernel, "alice"), await spawn(kernel, "bob"), await spawn(kernel, "carol")
+    await threads(kernel)
+    root = await send(kernel, alice, "#talk", "plan")
+    await send(kernel, bob, "#talk", "agreed", reply_to=root["ref"])
+
+    await send(kernel, carol, "#talk", "and me", thread=root["ref"])
+
+    assert landing(kernel, "alice")["and me"] != "pull" and landing(kernel, "bob")["and me"] != "pull"
+    assert landing(kernel, "carol").get("agreed") == "pull"
+
+
+async def test_a_threads_topic_leaves_what_concerns_a_reader_not_for_it_to_read(kernel):
+    alice, bob, carol = await spawn(kernel, "alice"), await spawn(kernel, "bob"), await spawn(kernel, "carol")
+    await threads(kernel)
+    root = await send(kernel, alice, "#talk", "plan")
+
+    await send(kernel, bob, "#talk", "agreed", reply_to=root["ref"])
+
+    assert landing(kernel, "carol")["agreed"] == "pull"
+    assert gists(await read(kernel, carol, "#talk")) == ["plan", "agreed"]
+
+
+async def test_a_threads_topic_hands_a_mention_to_whom_it_names(kernel):
+    alice, bob = await spawn(kernel, "alice"), await spawn(kernel, "bob")
+    await spawn(kernel, "carol")
+    await threads(kernel)
+    root = await send(kernel, alice, "#talk", "plan")
+
+    await send(kernel, bob, "#talk", "@carol, look at this.", reply_to=root["ref"])
+
+    assert landing(kernel, "carol")["@carol, look at this."] != "pull"
+    assert of_type(kernel, "message.sent")[-1].data["concerns"] == {"alice": "thread", "carol": "mention"}
+
+
+@pytest.mark.parametrize("gist", ["@carol-2 look", "mail carol@lab", "@carolyn look", "@carol.x look"])
+async def test_a_mention_is_the_whole_name(kernel, gist):
+    alice, bob = await spawn(kernel, "alice"), await spawn(kernel, "bob")
+    await spawn(kernel, "carol")
+    await threads(kernel)
+    root = await send(kernel, alice, "#talk", "plan")
+
+    await send(kernel, bob, "#talk", gist, reply_to=root["ref"])
+
+    assert landing(kernel, "carol")[gist] == "pull"
+
+
+async def test_a_threads_topic_hands_over_as_a_direct_message_would_where_that_is_sooner(kernel):
+    alice = await spawn(kernel, "alice")
+    await spawn(kernel, "carol", role="steerer")
+    await spawn(kernel, "quinn", role="quiet")
+    await threads(kernel, delivery="next-turn")
+
+    await send(kernel, alice, "#talk", "plan")
+
+    assert landing(kernel, "carol")["plan"] == "steer"
+    assert landing(kernel, "quinn")["plan"] == "next-turn"
+
+
+async def test_a_threads_topic_hands_over_by_its_own_delivery_to_one_its_sender_cannot_message(kernel):
+    alice = await spawn(kernel, "alice")
+    await spawn(kernel, "carol", role="steerer")
+    await kernel.submit(kernel.runtime, "grant.remove", {"who": "agent", "ops": "*", "on": "*"})
+    await grant(kernel, "agent", "message.send", "channel/talk")
+    await grant(kernel, "agent", "message.read", "channel/talk")
+    await threads(kernel, delivery="next-turn")
+
+    await send(kernel, alice, "#talk", "plan")
+
+    assert landing(kernel, "carol")["plan"] == "next-turn"
+
+
+async def test_an_all_topic_hands_every_entry_to_every_reader_as_it_always_has(kernel):
+    alice, bob = await spawn(kernel, "alice"), await spawn(kernel, "bob")
+    await spawn(kernel, "carol", role="steerer")
+    await channel(kernel, "talk")
+    root = await send(kernel, alice, "#talk", "plan")
+
+    await send(kernel, bob, "#talk", "@carol agreed", reply_to=root["ref"])
+
+    assert landing(kernel, "carol") == {"plan": "next-turn", "@carol agreed": "next-turn"}
+    sent = of_type(kernel, "message.sent")[-1].data
+    assert sent["deliveries"] == {} and sent["concerns"] == {}
+
+
+async def test_a_handover_says_why_an_entry_concerns_its_reader(kernel):
+    alice, bob = await spawn(kernel, "alice"), await spawn(kernel, "bob")
+    await spawn(kernel, "carol", role="steerer")
+    await threads(kernel, delivery="steer")
+    root = await send(kernel, alice, "#talk", "plan")
+    await send(kernel, agent("carol"), "#talk", "on it", reply_to=root["ref"])
+
+    await send(kernel, bob, "#talk", "@carol and the E term", reply_to=root["ref"])
+    await send(kernel, alice, "#talk", "thanks both", thread=root["ref"])
+
+    handed = result_of(await kernel.submit(kernel.runtime, "delivery.offer", {"agent": "carol"}))
+    assert [(item["gist"], item.get("concern")) for item in handed["items"]] == [
+        ("plan", None),
+        ("@carol and the E term", "mention"),
+        ("thanks both", "thread"),
+    ]
+
+
+async def test_channel_create_takes_an_agent_by_name(kernel):
+    alice, bob = await spawn(kernel, "alice"), await spawn(kernel, "bob")
+    carol = await spawn(kernel, "carol")
+    await kernel.submit(kernel.runtime, "grant.remove", {"who": "agent", "ops": "*", "on": "*"})
+    await grant(kernel, "agent", "channel.create", "channel/*")
+    await grant(kernel, "agent", "message.send", "inbox/*")
+
+    args = {"name": "pair", "kind": "topic", "readers": ["@bob"], "writers": ["@bob"], "notify": "threads"}
+    result_of(await kernel.submit(alice, "channel.create", args))
+    await send(kernel, bob, "#pair", "hi")
+
+    assert gists(await read(kernel, alice, "#pair")) == ["hi"]
+    assert refusal(await kernel.submit(carol, "message.read", {"channel": "#pair"})).code == "not_permitted"
+
+
+async def test_channel_create_takes_by_name_only_an_agent_its_creator_may_message(kernel):
+    alice = await spawn(kernel, "alice")
+    await spawn(kernel, "bob")
+    await kernel.submit(kernel.runtime, "grant.remove", {"who": "agent", "ops": "*", "on": "*"})
+    await grant(kernel, "agent", "channel.create", "channel/*")
+
+    beyond = await kernel.submit(alice, "channel.create", {"name": "pair", "kind": "topic", "readers": ["@bob"]})
+    nobody = await kernel.submit(alice, "channel.create", {"name": "solo", "kind": "topic", "readers": ["@ghost"]})
+
+    assert refusal(beyond).code == "not_permitted"
+    assert refusal(nobody).code == "invalid"
+
+
+@pytest.mark.parametrize("kind", ["queue", "board"])
+async def test_notify_belongs_to_a_topic(kernel, kind):
+    outcome = await kernel.submit(kernel.runtime, "channel.create", {"name": "x", "kind": kind, "notify": "threads"})
+
+    assert refusal(outcome).code == "invalid"

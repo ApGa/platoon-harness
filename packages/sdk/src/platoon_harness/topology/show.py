@@ -26,6 +26,13 @@ _DELIVERY = {
     "wake": "Each entry wakes its readers.",
     "steer": "Each entry steers its readers.",
 }
+_ONLY = "Readers are handed only new threads, replies in their threads and mentions of them"
+_THREADS = {
+    "pull": f"{_ONLY}, as a direct message from the sender would be.",
+    "next-turn": f"{_ONLY}, on their next turn, or sooner as a direct message from the sender would be.",
+    "wake": f"{_ONLY}, each waking its reader, or sooner as a direct message from the sender would be.",
+    "steer": f"{_ONLY}, each steering its reader.",
+}
 
 
 def _join(items: Sequence[str]) -> str:
@@ -123,7 +130,9 @@ class _Prose:
             sentence = f"{writers} post{s} to topic `{name}`; {readers} read{reader_s} it."
         else:
             sentence = f"{writers} write{s} board `{name}`; {readers} read{reader_s} it."
-        if channel.delivery != type(channel).model_fields["delivery"].default:
+        if isinstance(channel, Topic) and channel.notify == "threads":
+            sentence += f" {_THREADS[channel.delivery]}"
+        elif channel.delivery != type(channel).model_fields["delivery"].default:
             sentence += f" {_DELIVERY[channel.delivery]}"
         return sentence
 

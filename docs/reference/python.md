@@ -671,10 +671,12 @@ class Offered(Model):
     gist: str
     sender: str | None = None
     body: bool = False
+    concern: Literal["mention", "thread"] | None = None
 ```
 
-One entry handed over: its ref, who sent it, what a reader sees first, and whether it has a body, which
-`blob.get` reads by its ref.
+One entry handed over: its ref, who sent it, what a reader sees first, whether it has a body, which `blob.get`
+reads by its ref, and why it concerns its reader where a `threads` topic said: it mentions it, or is in a thread it
+wrote in.
 
 ### `platoon_harness.drivers.RAW_LIMIT`
 
@@ -4844,7 +4846,7 @@ The reasons only the runtime can give a turn, each with what cut that turn off, 
 
 ```python
 class Deliveries(View):
-    version = 12
+    version = 13
     schema = """
     CREATE TABLE v_deliveries(
         seq INTEGER PRIMARY KEY,
@@ -4862,6 +4864,8 @@ class Deliveries(View):
         reader TEXT NOT NULL,
         stream TEXT NOT NULL,
         seq INTEGER NOT NULL,
+        delivery TEXT,
+        concern TEXT,
         PRIMARY KEY (reader, stream, seq)
     ) WITHOUT ROWID, STRICT;
     CREATE TABLE v_deliveries_cursors(
@@ -4897,9 +4901,9 @@ class Deliveries(View):
     """
 ```
 
-Entries, the audience each one recorded, and a cursor per `(reader, stream)`, held here and not by readers. A
-cursor keeps the offer that last moved it on, so a read that finds nothing new can say what that offer handed
-over.
+Entries, the audience each one recorded with any reader's own delivery and why it concerns that reader, and a
+cursor per `(reader, stream)`, held here and not by readers. A cursor keeps the offer that last moved it on, so a
+read that finds nothing new can say what that offer handed over.
 
 **`sent`**
 
@@ -4909,7 +4913,8 @@ def sent(self, event: Event) -> None: ...
 ```
 
 A report answers unless an interrupt or the owner's stop cut its turn. A v1 report answered whatever it
-said. An entry before v3 carried nothing, so it is shown by its own ref.
+said. An entry before v3 carried nothing, so it is shown by its own ref, and one before v4 was handed to every
+reader alike and concerned none.
 
 **`offered`**
 
@@ -5081,6 +5086,22 @@ def addressed(self, reader: str, stream: str, seq: int) -> bool: ...
 ```
 
 Whether an entry's recorded audience held this reader.
+
+**`wrote_in`**
+
+```python
+def wrote_in(self, stream: str, thread: str) -> set[str]: ...
+```
+
+Who wrote in a thread on `stream`: the entry it is named by, or any entry in it, by sender.
+
+**`concerns`**
+
+```python
+def concerns(self, reader: str, entries: Sequence[Entry]) -> dict[int, str]: ...
+```
+
+Why each of these entries concerns `reader`, where its audience recorded why: `mention` or `thread`.
 
 **`entries_at`**
 
@@ -5923,6 +5944,12 @@ class Native(Args):
 ```
 
 A frame nobody's vocabulary covers, as it came, up to 2 KiB. `cut` says how many characters did not fit.
+
+### `platoon_harness.primitives.Notify`
+
+```python
+Notify = Literal["all", "threads"]
+```
 
 ### `platoon_harness.primitives.NotSeen`
 
@@ -10658,6 +10685,7 @@ Every message goes through the hub, which may also announce on a topic. Spokes n
 class Topic(_Channel):
     kind: Literal["topic"] = "topic"
     delivery: Injection = "next-turn"
+    notify: Notify = "all"
     history: Literal["from-join", "full"] = "from-join"
     coalesce: Duration | None = None
 ```

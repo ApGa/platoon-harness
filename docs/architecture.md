@@ -710,6 +710,14 @@ Each statement here is a promise with a test.
   finds nothing, which a model took for an empty channel. See [RFC 0047](rfcs/0047-an-empty-read-names-what-was-already-handed-over.md).
 - **Broadcast.** One entry plus a recorded member list and group generation. That snapshot is its audience, and a sender
   is not in its own. Late joiners see history only if the channel says `history = "full"`.
+- **Notify.** A topic's `notify` is `all`, which hands every entry to every reader, or `threads`. There an entry concerns a
+  reader when it starts a thread, when it is in a thread that reader wrote in, or when its gist names that reader as `@name`,
+  and it is handed only to the readers it concerns: by the channel's `delivery`, or by that reader's inbox `delivery` where
+  that is sooner and the sender may message that inbox, which is no reach the sender lacked. The rest stays for each reader to
+  read, though an offer still hands over what comes before an entry it wants, as every offer does. A handover says when an
+  entry mentions its reader or is in a thread its reader wrote in. `channel.create` takes `@agent` among its readers and
+  writers, one agent its creator may message, so an agent can make a conversation with the peers it names. See
+  [RFC 0082](rfcs/0082-a-topic-can-hand-each-reader-only-what-concerns-it.md).
 - **Entries** are a capped `gist` plus an optional body, which a row says it has with `body: true` and `blob.get` reads by the
   entry's ref. A digest shows gists. Exposure of a gist is recorded separately from exposure of a body, and each names the event
   it showed by its ref, a body's with the lines shown.

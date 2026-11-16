@@ -263,6 +263,7 @@ platoon_harness.primitives.Metrics(*,head,events,refused,agents,trainable,covera
 platoon_harness.primitives.Mode
 platoon_harness.primitives.ModelCall
 platoon_harness.primitives.Native
+platoon_harness.primitives.Notify
 platoon_harness.primitives.NotSeen
 platoon_harness.primitives.on
 platoon_harness.primitives.OWNER_STOP

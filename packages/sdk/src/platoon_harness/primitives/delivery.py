@@ -133,12 +133,19 @@ def _hand_over(txn: Txn, agent: str, modes: tuple[str, ...], boundary: str, how:
         positions=deliveries.stops(agent, shown),
         **chain_of(txn, agent, shown),
     )
+    concerns = deliveries.concerns(agent, shown)
     return {
         "input": input,
         "boundary": boundary,
-        "items": [{key: entry.shown()[key] for key in ("ref", "gist", "sender", "body")} for entry in shown],
+        "items": [_item(entry, concerns.get(entry.seq)) for entry in shown],
         "behind": total - len(shown),
     }
+
+
+def _item(entry: Entry, concern: str | None) -> dict[str, Any]:
+    """An entry as a handover carries it, saying why it concerns its reader where its audience recorded why."""
+    item = {key: entry.shown()[key] for key in ("ref", "gist", "sender", "body")}
+    return item if concern is None else {**item, "concern": concern}
 
 
 def _wake(txn: Txn, agent: Agent) -> dict[str, Any] | None:

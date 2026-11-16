@@ -38,5 +38,5 @@ def test_a_tool_shows_no_stream_names_or_queue_settings():
     tools = {tool.name: tool.input.model_json_schema()["properties"] for tool in TOOLS}
 
     assert "on" not in tools["wait"]
-    assert set(tools["channel.create"]) == {"name", "kind", "readers", "writers", "delivery"}
+    assert set(tools["channel.create"]) == {"name", "kind", "readers", "writers", "delivery", "notify"}
     assert "cause" not in tools["message.send"]

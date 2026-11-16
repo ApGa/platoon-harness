@@ -162,6 +162,17 @@ def test_a_non_default_delivery_is_shown():
     assert "You post to topic `alerts`; everyone reads it. Each entry steers its readers." in team.show()
 
 
+def test_a_topic_that_notifies_by_thread_says_what_reaches_a_reader():
+    team = Team(
+        roles={"a": Role(harness="pi")},
+        topology=Topology(channels={"talk": Topic(writers="all", readers="all", delivery="steer", notify="threads")}),
+    )
+    assert (
+        "Everyone shares topic `talk`. Readers are handed only new threads, replies in their threads and mentions of "
+        "them, each steering its reader."
+    ) in team.show()
+
+
 def test_an_edge_for_all_is_shown_for_each_role():
     team = Team(roles={"a": Role(harness="pi")}, topology=Topology(edges={"all": ["human"], "a": ["self"]}))
     assert "a (pi) may message itself and you." in team.show()

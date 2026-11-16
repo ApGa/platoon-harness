@@ -19,7 +19,7 @@ from pydantic import (
 )
 
 from platoon_harness.kernel import NAME, Grant
-from platoon_harness.primitives import Injection
+from platoon_harness.primitives import Injection, Notify
 from platoon_harness.schema import ConfigError, Duration, Model, Name, Positive, Problem, Sorted, nearest
 
 RELATIONS = ("self", "parent", "children", "siblings", "ancestors", "descendants", "next", "prev")
@@ -81,6 +81,7 @@ class Topic(_Channel):
 
     kind: Literal["topic"] = "topic"
     delivery: Injection = "next-turn"
+    notify: Notify = "all"
     history: Literal["from-join", "full"] = "from-join"
     coalesce: Duration | None = None
 

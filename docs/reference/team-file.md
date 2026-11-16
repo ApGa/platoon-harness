@@ -165,6 +165,7 @@ A log every reader follows by cursor.
 | `writers` | list of strings, at least 1 | required |
 | `readers` | list of strings, at least 1 | required |
 | `delivery` | `"pull"`, `"next-turn"`, `"wake"` or `"steer"` | `"next-turn"` |
+| `notify` | `"all"` or `"threads"` | `"all"` |
 | `history` | `"from-join"` or `"full"` | `"from-join"` |
 | `coalesce` | duration, such as `30m` | none |
 

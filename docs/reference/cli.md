@@ -1331,7 +1331,7 @@ platoon-harness channel create --name STR --kind LITERAL[TOPIC, QUEUE, BOARD] [O
 
 Create a topic, queue or board that you can read and write.
 
-`--readers` and `--writers` add others: each selector means those it covers now, so a later arrival is not among them. Refused `not_permitted` when one reaches beyond you, or for `wake` or `steer`, which belong to the reader: use `next-turn`. `invalid` when one covers nobody yet. `conflict` when the name is taken: choose another.
+`--readers` and `--writers` add others: each selector means those it covers now, so a later arrival is not among them, and `@agent` names one agent. Refused `not_permitted` when one reaches beyond you, or for `wake` or `steer`, which belong to the reader: use `next-turn`. `invalid` when one covers nobody yet, or for `--notify` off a topic. `conflict` when the name is taken: choose another.
 
 For example:
 
@@ -1348,6 +1348,7 @@ For example:
 * `--readers`: Who else may read: selectors, such as `children`.
 * `--writers`: Who else may write: selectors, such as `role:x`.
 * `--delivery`: `pull` or `next-turn`, the most you may choose. *[choices: pull, next-turn, wake, steer]*
+* `--notify`: For a topic, `threads`: a reader is handed only new threads, replies in its threads, and what names it as `@agent`. *[choices: all, threads]* *[default: all]*
 * `--key`: Name this command, so that running it again with the same key is one operation.
 
 #### platoon-harness channel list
@@ -1631,7 +1632,7 @@ platoon-harness message send --to STR --gist STR [OPTIONS] SESSION
 
 Send to `@agent`, `#channel` or `+group`.
 
-`--gist`, at most 280 characters, is what readers see first; put anything longer in `--body`. To reply, set `--to` to the entry's `sender` and `--reply-to` to its `ref`. Refused `not_permitted` when you cannot reach the target. Call `platoon-harness peers` for agents, `platoon-harness channel list` for channels. `undeliverable` when the agent has ended: tell someone else. `queue_full` when its inbox is full: try later. `not_found` when `--reply-to` names nothing you can read. `conflict` once the session is closing, when it would reach nobody.
+`--gist`, at most 280 characters, is what readers see first; put anything longer in `--body`. To reply, set `--to` to the entry's `sender` and `--reply-to` to its `ref`. A `threads` topic hands a reply to those in its thread, and an entry to whom its `--gist` names as `@agent`. Refused `not_permitted` when you cannot reach the target. Call `platoon-harness peers` for agents, `platoon-harness channel list` for channels. `undeliverable` when the agent has ended: tell someone else. `queue_full` when its inbox is full: try later. `not_found` when `--reply-to` names nothing you can read. `conflict` once the session is closing, when it would reach nobody.
 
 For example:
 

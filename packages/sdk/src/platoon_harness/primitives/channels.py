@@ -6,9 +6,9 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, Field
 from pydantic.json_schema import SkipJsonSchema
 
-from platoon_harness.kernel import Args, Event, Grants, Principals, Refused, Stamps, Txn, View, fold, op
+from platoon_harness.kernel import Args, Event, Grants, Principal, Principals, Refused, Stamps, Txn, View, fold, op
 
-from .common import WAKING, Injection, Name, Paging, paged
+from .common import WAKING, Injection, Name, Notify, Paging, paged
 
 _PREFIX = {"topic": "channel", "queue": "queue", "board": "board"}
 _DEFAULT_DELIVERY: dict[str, Injection] = {"topic": "next-turn", "queue": "pull", "board": "pull"}
@@ -37,6 +37,7 @@ class Channel(BaseModel, frozen=True):
     stream: str
     kind: Literal["inbox", "topic", "queue", "board"]
     delivery: Injection = "pull"
+    notify: Notify = "all"
     history: Literal["from-join", "full"] = "from-join"
     coalesce: float = 0.0
     depth: int | None = None
@@ -152,6 +153,13 @@ class CreateChannel(Args):
     readers: Annotated[tuple[str, ...], Field(description="Who else may read: selectors, such as `children`.")] = ()
     writers: Annotated[tuple[str, ...], Field(description="Who else may write: selectors, such as `role:x`.")] = ()
     delivery: Annotated[Injection | None, Field(description="`pull` or `next-turn`, the most you may choose.")] = None
+    notify: Annotated[
+        Notify,
+        Field(
+            description="For a topic, `threads`: a reader is handed only new threads, replies in its threads, and "
+            "what names it as `@agent`."
+        ),
+    ] = "all"
     history: SkipJsonSchema[Literal["from-join", "full"]] = "from-join"
     coalesce: SkipJsonSchema[Annotated[float, Field(ge=0)]] = 0.0
     lease: SkipJsonSchema[Annotated[float, Field(gt=0)]] = 1800.0
@@ -160,10 +168,18 @@ class CreateChannel(Args):
     max_attempts: SkipJsonSchema[Annotated[int, Field(ge=1)]] = 3
 
 
+def _covered(txn: Txn, selector: str) -> list[Principal]:
+    """Whom a selector covers now: a relation's live principals, or the one live agent `@agent` names."""
+    if not selector.startswith("@"):
+        return txn.view(Principals).select(txn.me, selector)
+    principal = txn.view(Principals).named(selector.removeprefix("@"))
+    return [principal] if principal is not None and principal.kind == "agent" and principal.state == "live" else []
+
+
 def _within_reach(txn: Txn, selector: str) -> None:
     """A creator may name only readers and writers it could reach itself."""
     grants = txn.view(Grants)
-    covered = txn.view(Principals).select(txn.me, selector)
+    covered = _covered(txn, selector)
     if txn.me.kind == "agent" and not covered:
         raise Refused("invalid", f"`{selector}` covers nobody yet")
     for principal in covered:
@@ -176,7 +192,7 @@ def _grantees(txn: Txn, selector: str) -> list[str]:
     to reach, since a rule would go on to cover agents past its reach, and `who` has no relations."""
     if txn.me.kind != "agent" and (selector in _RULES or selector.startswith("role:")):
         return [selector]
-    return [principal.id for principal in txn.view(Principals).select(txn.me, selector)]
+    return [principal.id for principal in _covered(txn, selector)]
 
 
 def _grant(txn: Txn, name: str, kind: str, selectors: tuple[str, ...], *, write: bool) -> None:
@@ -190,19 +206,24 @@ def _grant(txn: Txn, name: str, kind: str, selectors: tuple[str, ...], *, write:
 @op("channel.create", on=lambda a: f"{_PREFIX[a.kind]}/{a.name}", tool=True)
 def create(txn: Txn, a: CreateChannel) -> dict[str, Any]:
     """Create a topic, queue or board that you can read and write. `readers` and `writers` add others: each selector
-    means those it covers now, so a later arrival is not among them. Refused `not_permitted` when one reaches beyond
-    you, or for `wake` or `steer`, which belong to the reader: use `next-turn`. `invalid` when one covers nobody yet.
-    `conflict` when the name is taken: choose another."""
+    means those it covers now, so a later arrival is not among them, and `@agent` names one agent. Refused
+    `not_permitted` when one reaches beyond you, or for `wake` or `steer`, which belong to the reader: use `next-turn`.
+    `invalid` when one covers nobody yet, or for `notify` off a topic. `conflict` when the name is taken: choose
+    another."""
     stream = f"{_PREFIX[a.kind]}/{a.name}"
     if txn.view(Channels).get(stream) is not None:
         raise Refused("conflict", f"{stream} exists")
+    if a.kind != "topic" and a.notify != "all":
+        raise Refused("invalid", f"a {a.kind} announces writes and starts no thread, so it takes no `notify`")
     for selector in (*a.readers, *a.writers):
         _within_reach(txn, selector)
     delivery = a.delivery or _DEFAULT_DELIVERY[a.kind]
     if txn.me.kind == "agent" and delivery in WAKING:
         raise Refused("not_permitted", "an agent cannot buy a wake: delivery is the reader's setting")
     settings = Channel(
-        **a.model_dump(include={"kind", "history", "coalesce", "lease", "lease_max", "max_inflight", "max_attempts"}),
+        **a.model_dump(
+            include={"kind", "notify", "history", "coalesce", "lease", "lease_max", "max_inflight", "max_attempts"}
+        ),
         stream=stream,
         delivery=delivery,
     )

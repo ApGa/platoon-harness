@@ -25,7 +25,7 @@ VIEWS = {
     "agents": (14, "c7380a67ce66"),
     "channels": (1, "385abe8c30d1"),
     "groups": (1, "8989bb29c3c8"),
-    "deliveries": (12, "7619c2dfbf0c"),
+    "deliveries": (13, "d72fe4c8c32c"),
     "waits": (2, "13f9a8fa9801"),
     "boards": (1, "0d20dc5d4414"),
     "tasks": (2, "15965716a56b"),

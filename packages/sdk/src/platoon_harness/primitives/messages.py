@@ -1,9 +1,10 @@
 """Inboxes and topics: entries, who each is for, and how far each reader has got."""
 
 import json
+import re
 from collections.abc import Iterator, Sequence
 from itertools import islice, takewhile
-from typing import Annotated, Any, NamedTuple
+from typing import Annotated, Any, NamedTuple, get_args
 
 from pydantic import BaseModel, Field
 
@@ -21,6 +22,7 @@ from .common import (
     Body,
     Exposed,
     Gist,
+    Injection,
     Seq,
     address,
     checked_after,
@@ -35,6 +37,7 @@ from .common import (
 from .sessions import SessionRecord
 
 _SCAN_LIMIT = 4096
+_SOONER: tuple[Injection, ...] = get_args(Injection)
 _QUEUED = """
     FROM v_deliveries_cursors AS c
     JOIN v_deliveries_audience AS a ON a.reader = c.reader AND a.stream = c.stream AND a.seq > c.offered
@@ -47,12 +50,17 @@ _ALREADY_HANDED = (
 )
 
 
+def _own(entry: str, audience: str) -> str:
+    """An entry's delivery for one reader of its audience: the reader's own where the entry recorded one."""
+    return f"coalesce({audience}.delivery, {entry}.delivery)"
+
+
 def _delivery(entry: str, audience: str, reader: str) -> str:
     """An entry's delivery for one reader: one that would wake it is `next-turn` once an interrupt has quieted what
     came before."""
     quiet = _QUIET.format(reader=reader)
-    waking = f"{entry}.delivery IN ('wake', 'steer')"
-    return f"CASE WHEN {audience}.seq <= {quiet} AND {waking} THEN 'next-turn' ELSE {entry}.delivery END"
+    own = _own(entry, audience)
+    return f"CASE WHEN {audience}.seq <= {quiet} AND {own} IN ('wake', 'steer') THEN 'next-turn' ELSE {own} END"
 
 
 class Entry(BaseModel, frozen=True):
@@ -109,11 +117,11 @@ class Offered(NamedTuple):
 
 
 class Deliveries(View):
-    """Entries, the audience each one recorded, and a cursor per `(reader, stream)`, held here and not by readers. A
-    cursor keeps the offer that last moved it on, so a read that finds nothing new can say what that offer handed
-    over."""
+    """Entries, the audience each one recorded with any reader's own delivery and why it concerns that reader, and a
+    cursor per `(reader, stream)`, held here and not by readers. A cursor keeps the offer that last moved it on, so a
+    read that finds nothing new can say what that offer handed over."""
 
-    version = 12
+    version = 13
     schema = """
     CREATE TABLE v_deliveries(
         seq INTEGER PRIMARY KEY,
@@ -131,6 +139,8 @@ class Deliveries(View):
         reader TEXT NOT NULL,
         stream TEXT NOT NULL,
         seq INTEGER NOT NULL,
+        delivery TEXT,
+        concern TEXT,
         PRIMARY KEY (reader, stream, seq)
     ) WITHOUT ROWID, STRICT;
     CREATE TABLE v_deliveries_cursors(
@@ -168,7 +178,8 @@ class Deliveries(View):
     @fold("message.sent")
     def sent(self, event: Event) -> None:
         """A report answers unless an interrupt or the owner's stop cut its turn. A v1 report answered whatever it
-        said. An entry before v3 carried nothing, so it is shown by its own ref."""
+        said. An entry before v3 carried nothing, so it is shown by its own ref, and one before v4 was handed to every
+        reader alike and concerned none."""
         data = event.data
         entry = Entry(
             seq=event.seq,
@@ -190,8 +201,12 @@ class Deliveries(View):
                 data.get("answers", True),
             ),
         )
+        deliveries, concerns = data.get("deliveries", {}), data.get("concerns", {})
         for reader in data["audience"]:
-            self.db.execute("INSERT INTO v_deliveries_audience VALUES (?, ?, ?)", (reader, event.stream, event.seq))
+            self.db.execute(
+                "INSERT INTO v_deliveries_audience VALUES (?, ?, ?, ?, ?)",
+                (reader, event.stream, event.seq, deliveries.get(reader), concerns.get(reader)),
+            )
             self._touch(reader, event.stream)
 
     def _touch(self, reader: str | None, stream: str) -> None:
@@ -421,6 +436,27 @@ class Deliveries(View):
         ).fetchone()
         return row is not None
 
+    def wrote_in(self, stream: str, thread: str) -> set[str]:
+        """Who wrote in a thread on `stream`: the entry it is named by, or any entry in it, by sender."""
+        rows = self.db.execute(
+            """
+            SELECT DISTINCT json_extract(entry, '$.sender') AS sender FROM v_deliveries
+            WHERE stream = ?1 AND (ref = ?2 OR json_extract(entry, '$.thread') = ?2)
+            """,
+            (stream, thread),
+        )
+        return {row["sender"] for row in rows}
+
+    def concerns(self, reader: str, entries: Sequence[Entry]) -> dict[int, str]:
+        """Why each of these entries concerns `reader`, where its audience recorded why: `mention` or `thread`."""
+        marks = ", ".join("?" * len(entries))
+        rows = self.db.execute(
+            "SELECT seq, concern FROM v_deliveries_audience "
+            f"WHERE reader = ? AND concern IS NOT NULL AND seq IN ({marks})",
+            (reader, *(entry.seq for entry in entries)),
+        )
+        return {row["seq"]: row["concern"] for row in rows}
+
     def entries_at(self, seqs: Sequence[int]) -> list[Entry]:
         marks = ", ".join("?" * len(seqs))
         rows = self.db.execute(f"SELECT entry FROM v_deliveries WHERE seq IN ({marks})", seqs)
@@ -460,7 +496,7 @@ class Deliveries(View):
         """Readers with something that may wake them: when it falls due, and whether any of it may steer."""
         rows = self.db.execute(
             f"""
-            SELECT c.reader, min(e.due) AS due, max(e.delivery = 'steer') AS steer {_QUEUED}
+            SELECT c.reader, min(e.due) AS due, max({_own("e", "a")} = 'steer') AS steer {_QUEUED}
             WHERE c.closed = 0 AND {_delivery("e", "a", "c.reader")} IN ('wake', 'steer')
                 AND c.reader NOT IN (SELECT agent FROM v_deliveries_blocked)
             GROUP BY c.reader ORDER BY c.reader
@@ -473,7 +509,7 @@ class Deliveries(View):
         rows = self.db.execute(
             f"""
             SELECT e.entry {_QUEUED}
-            WHERE c.reader = ? AND c.closed = 0 AND e.delivery = 'next-turn' AND e.answers
+            WHERE c.reader = ? AND c.closed = 0 AND {_own("e", "a")} = 'next-turn' AND e.answers
                 AND json_extract(e.entry, '$.subject') IS NOT NULL
             ORDER BY a.seq
             """,
@@ -647,9 +683,21 @@ def post(
     max_hops = txn.view(SessionRecord).settings().limits.max_hops
     past_hops = max_hops is not None and hops > max_hops
     setting = "wake" if wake else channel.delivery
-    wants = setting in WAKING and wake is not False
     about = None if subject is None else txn.view(Agents).get(subject)
-    wakes = wants and not past_hops and (wake or about is None or about.asked)
+
+    def wants(mode: Injection) -> bool:
+        return mode in WAKING and wake is not False
+
+    def landing(mode: Injection) -> Injection:
+        wakes = wants(mode) and not past_hops and (wake or about is None or about.asked)
+        return "next-turn" if mode in WAKING and not wakes else mode
+
+    if channel.notify == "threads":
+        concerns = _concerns(txn, stream, audience, gist, thread)
+        modes = {reader: _handed(txn, channel, reader, reader in concerns) for reader in audience}
+    else:
+        concerns, modes = {}, dict.fromkeys(audience, setting)
+    delivery = landing(setting)
     event = txn.emit(
         "message.sent",
         stream,
@@ -670,17 +718,45 @@ def post(
             "answers": answers,
             "audience": audience,
             "generation": generation,
-            "delivery": "next-turn" if setting in WAKING and not wakes else setting,
+            "delivery": delivery,
+            "deliveries": {reader: landing(mode) for reader, mode in modes.items() if landing(mode) != delivery},
+            "concerns": {reader: why for reader, why in concerns.items() if why is not None},
             "coalesce": channel.coalesce,
             "mention": human,
             "carries": None if carries is None else f"{carries.stream}@{carries.version}",
         },
-        v=3,
+        v=4,
     )
-    if wants and past_hops:
-        for reader in audience:
+    if past_hops:
+        for reader in (reader for reader, mode in modes.items() if wants(mode)):
             _past_hops(txn, reader, hops, event.data["carries"] or f"{event.stream}@{event.version}")
     return event
+
+
+def _concerns(txn: Txn, stream: str, audience: Sequence[str], gist: str, thread: str | None) -> dict[str, str | None]:
+    """In a `threads` topic, each reader an entry concerns, with why: `mention` for one its gist names as `@name`,
+    `thread` for one who wrote in its thread, and None for every reader of an entry that starts a thread."""
+    wrote = set() if thread is None else txn.view(Deliveries).wrote_in(stream, thread)
+    concerns: dict[str, str | None] = {}
+    for reader in audience:
+        if re.search(rf"(?<![\w@.-])@{re.escape(reader)}(?![\w-]|\.\w)", gist):
+            concerns[reader] = "mention"
+        elif f"@{reader}" in wrote:
+            concerns[reader] = "thread"
+        elif thread is None:
+            concerns[reader] = None
+    return concerns
+
+
+def _handed(txn: Txn, channel: Channel, reader: str, concerned: bool) -> Injection:
+    """How a `threads` topic hands an entry to one reader: by the channel's delivery, or by the reader's inbox's where
+    that is sooner and the sender may message that inbox, which is no reach it lacked; `pull` if it is no concern."""
+    if not concerned:
+        return "pull"
+    inbox = txn.view(Channels).get(f"inbox/{reader}")
+    if inbox is None or not txn.view(Grants).permits(txn.me, "message.send", inbox.stream):
+        return channel.delivery
+    return max(channel.delivery, inbox.delivery, key=_SOONER.index)
 
 
 def _past_hops(txn: Txn, reader: str, hops: int, ref: str) -> None:
@@ -742,7 +818,8 @@ def _replied(txn: Txn, ref: str) -> Entry:
 @op("message.send", on=lambda a: stream_of(a.to), tool=True)
 def send(txn: Txn, a: Send) -> dict[str, Any]:
     """Send to `@agent`, `#channel` or `+group`. `gist`, at most 280 characters, is what readers see first; put anything
-    longer in `body`. To reply, set `to` to the entry's `sender` and `reply_to` to its `ref`. Refused `not_permitted`
+    longer in `body`. To reply, set `to` to the entry's `sender` and `reply_to` to its `ref`. A `threads` topic hands a
+    reply to those in its thread, and an entry to whom its `gist` names as `@agent`. Refused `not_permitted`
     when you cannot reach the target. Call `peers` for agents, `channel.list` for channels. `undeliverable` when the
     agent has ended: tell someone else. `queue_full` when its inbox is full: try later. `not_found` when `reply_to`
     names nothing you can read. `conflict` once the session is closing, when it would reach nobody."""

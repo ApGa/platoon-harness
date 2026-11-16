@@ -353,6 +353,7 @@ kind = "topic"
 writers = "role:lead"
 readers = "role:worker"
 delivery = "wake"
+notify = "threads"
 history = "full"
 coalesce = "90s"
 
@@ -429,7 +430,7 @@ async def test_channels_arrive_with_their_durations_in_seconds(opened):
     tasks = created["queue/tasks"]
     assert (tasks["lease"], tasks["lease_max"], tasks["max_attempts"], tasks["max_inflight"]) == (1800.0, 7200.0, 4, 2)
     news = created["channel/news"]
-    assert (news["coalesce"], news["history"], news["delivery"]) == (90.0, "full", "wake")
+    assert (news["coalesce"], news["history"], news["delivery"], news["notify"]) == (90.0, "full", "wake", "threads")
     assert created["board/notes"]["kind"] == "board"
 
 
