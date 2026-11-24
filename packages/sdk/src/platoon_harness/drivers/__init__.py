@@ -224,8 +224,9 @@ class AgentSpec(Model):
     under the id of the offer that launched it, so its harness says it landed as it says any input did, and None when
     there is none, as on a resume. `folder` is the agent's own directory, for its record, log and native home. `access`
     is model access: variable names to values, URLs included, that reach only the harness's environment, or a gateway,
-    which only a driver that declares `sealed` is given. `effort` goes to the harness as it stands, and `sandbox` is one
-    of the values the driver declared. `allow_native_children` lets the harness start agents of its own. A `HOME` in
+    which only a driver that declares `sealed` is given. `effort` goes to the harness as it stands, `compact_at` is the
+    context, in tokens by the harness's own count, past which it compacts before its next model call, and `sandbox` is
+    one of the values the driver declared. `allow_native_children` lets the harness start agents of its own. A `HOME` in
     `env` is the harness's home. `wrap` is the argv of the isolation it runs in, which `Process` puts before its
     command, so that all it starts is confined with it, and is empty for a harness that runs unconfined."""
 
@@ -236,6 +237,7 @@ class AgentSpec(Model):
     folder: Path
     model: str | None = None
     effort: str | None = None
+    compact_at: int | None = None
     sandbox: str | None = None
     allow_native_children: bool = False
     tools: ToolBinding | None = None

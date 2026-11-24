@@ -213,3 +213,20 @@ async def test_a_sealed_pi_has_an_agent_directory_of_its_own_and_nothing_of_the_
     model = config["provider"][1]["models"][0]
     assert (model["contextWindow"], model["maxTokens"]) == (2**53 - 1, 2**53 - 1)
     assert "environment" not in config and "PI_CODING_AGENT_SESSION_DIR" not in launch["env"]
+
+
+async def test_a_sealed_pi_compacts_once_its_context_passes_the_role_s_compact_at(tmp_path, monkeypatch):
+    """Pi compacts once its context passes the window it states less the tokens its settings reserve, so it reserves all
+    of that window but `compact_at`."""
+    script = _stand(tmp_path, monkeypatch)
+    gateway = Gateway(origin="http://127.0.0.1:9", bearer=Secret(BEARER), model="fake-model", tools=None)
+    spec = make_spec(tmp_path, goal="", model=gateway.model, access=gateway, compact_at=128_000)
+    driver, heard = PiDriver(), Heard()
+    await driver.start(spec, heard)
+    await heard.until(Ready)
+    await driver.stop(1)
+
+    launch: dict[str, Any] = json.loads(script.with_suffix(".launch").read_text())
+    settings = json.loads((Path(launch["env"]["PI_CODING_AGENT_DIR"]) / "settings.json").read_text())
+    window = json.loads(launch["env"]["PLATOON_HARNESS_PI"])["provider"][1]["models"][0]["contextWindow"]
+    assert window - settings["compaction"]["reserveTokens"] == 128_000

@@ -118,19 +118,22 @@ class Role(Model):
 
     `count` is how many start with the session: left out, one, or none if another role spawns this one. `delivery` is
     how a message reaches this role's inboxes, and `inbox_depth` how many entries one holds before refusing more.
-    `effort` goes to the harness as it stands, and a harness that cannot honor it fails the spawn. `stays` says whether
-    an agent is told to stay for the next message after its task, or to finish; one that does not stay finishes when a
-    turn ends with nothing more to come. Left out, `stays` holds for agents the session starts and not for spawned ones,
-    and a spawn may say otherwise. `on_parent_exit` says what becomes of an agent whose parent ends: `cancel-subtree`
-    ends it too, `cancelled` if a turn of its was cut off and `retired` otherwise, and `adopt` gives it to the session.
-    `allow_native_children` lets its harness start agents of its own, beside ours, which a role on a harness whose
-    driver cannot turn them off, as on ACP, must say. `preamble` is the template of what its agents are told before
-    `instructions`, its own words, in place of the team's.
+    `effort` goes to the harness as it stands, and a harness that cannot honor it fails the spawn. `compact_at` is the
+    context, in tokens by its harness's own count, past which an agent compacts before its next model call, on a driver
+    that declares it; left out, its harness compacts by its own rule. `stays` says whether an agent is told to stay for
+    the next message after its task, or to finish; one that does not stay finishes when a turn ends with nothing more to
+    come. Left out, `stays` holds for agents the session starts and not for spawned ones, and a spawn may say otherwise.
+    `on_parent_exit` says what becomes of an agent whose parent ends: `cancel-subtree` ends it too, `cancelled` if a
+    turn of its was cut off and `retired` otherwise, and `adopt` gives it to the session. `allow_native_children` lets
+    its harness start agents of its own, beside ours, which a role on a harness whose driver cannot turn them off, as on
+    ACP, must say. `preamble` is the template of what its agents are told before `instructions`, its own words, in
+    place of the team's.
     """
 
     harness: str | Command
     model: str | None = None
     effort: str | None = None
+    compact_at: Positive | None = None
     preamble: Template | None = None
     instructions: str | None = None
     auth: str | None = None
@@ -459,6 +462,9 @@ def team_check(
             if role.sandbox is not None and role.sandbox not in known.sandboxes:
                 what = f"`{role.driver}` has no sandbox `{role.sandbox}`.{nearest(role.sandbox, known.sandboxes)}"
                 problems.append(Problem(f"roles.{name}.sandbox", what))
+            if role.compact_at is not None and not known.compact_at:
+                what = f"`{role.driver}` compacts by its own rule, and cannot be told to compact at {role.compact_at}"
+                problems.append(Problem(f"roles.{name}.compact_at", what))
             if not known.persistent and team.starts(name):
                 what = (
                     "a one-shot harness needs a goal, and agents that start with the session have none: "

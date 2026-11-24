@@ -569,6 +569,7 @@ class Host:
             folder=folder,
             model=link.pinned,
             effort=role.effort,
+            compact_at=role.compact_at,
             sandbox=role.sandbox,
             allow_native_children=role.allow_native_children,
             tools=binding,

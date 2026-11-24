@@ -336,6 +336,14 @@ def test_an_unsupported_sandbox_fails():
     assert "no sandbox `read-onyl`. Did you mean `read-only`?" in text(errors(team))
 
 
+def test_compact_at_needs_a_driver_that_declares_it():
+    roles = {"a": Role(harness="claude", compact_at=128_000), "b": Role(harness="pi", compact_at=128_000)}
+    capabilities = {**CAPABILITIES, "pi": MEASURING.model_copy(update={"compact_at": True})}
+    found = errors(Team(roles=roles), capabilities=capabilities)
+    assert len(found) == 1 and "roles.a.compact_at" in found[0]
+    assert "`claude` compacts by its own rule, and cannot be told to compact at 128000" in found[0]
+
+
 def test_an_unknown_preset_gets_a_did_you_mean_at_load():
     with pytest.raises(ConfigError, match=r"unknown preset `blackbord`\. Did you mean `blackboard`\?"):
         Team.loads('[roles.a]\nharness = "pi"\n[topology.blackbord]\nrole = "a"')

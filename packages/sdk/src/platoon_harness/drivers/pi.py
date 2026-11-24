@@ -7,7 +7,8 @@ that extension asks, and every approval comes to the runtime. A role's budget is
 On a gateway the launch is sealed: an agent directory of the agent's own, holding settings that retry nothing and warm
 no cache, none of the user's extensions, skills, templates, themes or project instructions, no built-in tool, and the
 gateway's model, our tools and the environment's beside them. Pi still compacts, through our extension, which runs pi's
-own `compact` with the gateway's compaction headers and keeps the id the model gave each of its calls.
+own `compact` with the gateway's compaction headers and keeps the id the model gave each of its calls, and a role's
+`compact_at` sets when.
 """
 
 import asyncio
@@ -86,7 +87,8 @@ refuses a request as too long, and retries that request once. It takes a reply c
 out of room, which it leaves out, compacts and retries once, and with no limit stated it never does: so it does so with
 any reply its gateway cuts off, however long, though it cannot tell one cut at a limit of the gateway's own. Pi asks
 each call for as many tokens as the window it states has room for, so a limit on a reply is the gateway's to hold over
-the request's."""
+the request's. Pi compacts too once the context passes the window less the tokens its settings reserve, so a role's
+`compact_at` reserves all of this window but that many."""
 _TOOLS_STATUS = "platoon_harness.tools"
 """The status our extension says the tools pi declares under, once ours have connected."""
 _COMPACTION_STATUS = "platoon_harness.compaction"
@@ -152,6 +154,7 @@ _CAPABILITIES = Capabilities(
     dialects={"chat"},
     coverage={"prompt": "partial", "tool_results": "observed", "compaction": "observed"},
     measures={"tokens", "usd"},
+    compact_at=True,
     sealed=True,
 )
 
@@ -311,6 +314,8 @@ class PiDriver:
         access = spec.access
         if not isinstance(access, Gateway) and _BASE_URL in access and _KEY not in access:
             raise DriverError(f"{_BASE_URL} with no {_KEY} would reach nobody's model: name one too")
+        if not isinstance(access, Gateway) and spec.compact_at is not None:
+            raise DriverError("in your own setup pi compacts as your settings say: `compact_at` holds on a gateway")
         self._native = spec.resume or str(uuid4())
         self._folder = spec.folder
         spec.folder.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -328,7 +333,10 @@ class PiDriver:
             return harness_env(spec, *_SIGN_IN)
         home = spec.folder / _SEALED_DIR
         home.mkdir(mode=0o700, exist_ok=True)
-        private(spec.folder, home / "settings.json", json.dumps(_SEALED_SETTINGS))
+        settings: dict[str, Any] = dict(_SEALED_SETTINGS)
+        if spec.compact_at is not None:
+            settings["compaction"] = {"reserveTokens": _UNREACHED - spec.compact_at}
+        private(spec.folder, home / "settings.json", json.dumps(settings))
         return {**harness_env(spec), _AGENT_DIR: str(home)}
 
     def _command(self, spec: AgentSpec) -> list[str]:

@@ -146,6 +146,7 @@ out what they earned. A `ready` that tries to state a level is an unknown frame.
 | `coverage` | For each of `prompt`, `tool_results`, `shell_reads`, `files`, `native_children`, `compaction`, `external`: `observed`, `partial` or `none` |
 | `measures` | Which of `tokens` and `usd` it reports |
 | `sandboxes` | The values a role's `sandbox` may take |
+| `compact_at` | Whether it has its harness compact before a model call once the context passes a role's `compact_at`, by the harness's own count. A role that sets one on a driver that does not say so fails at `team check` |
 | `sealed` | Whether it launches on a gateway's access with nothing of the user's: only a driver that says so is given a `Gateway` |
 
 A declaration earns nothing by itself. See [Conformance](#conformance).

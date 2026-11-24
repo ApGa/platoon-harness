@@ -265,6 +265,11 @@ async def test_a_url_with_no_key_is_refused(tmp_path, stand):
         await PiDriver().start(make_spec(tmp_path, model="m", access={"OPENAI_BASE_URL": Secret("http://x")}), Heard())
 
 
+async def test_compact_at_in_your_own_setup_is_refused_as_your_settings_decide(tmp_path, stand):
+    with pytest.raises(DriverError, match="as your settings say: `compact_at` holds on a gateway"):
+        await PiDriver().start(make_spec(tmp_path, model="m", compact_at=128_000), Heard())
+
+
 async def test_an_unset_model_on_the_harness_s_own_login_is_its_own_default_and_ready_says_which(tmp_path, stand):
     stand.install(model="the-default")
 

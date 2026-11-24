@@ -451,6 +451,7 @@ class AgentSpec(Model):
     folder: Path
     model: str | None = None
     effort: str | None = None
+    compact_at: int | None = None
     sandbox: str | None = None
     allow_native_children: bool = False
     tools: ToolBinding | None = None
@@ -465,8 +466,9 @@ One agent to start, or to resume from the native id in `resume`. `goal` is the f
 under the id of the offer that launched it, so its harness says it landed as it says any input did, and None when
 there is none, as on a resume. `folder` is the agent's own directory, for its record, log and native home. `access`
 is model access: variable names to values, URLs included, that reach only the harness's environment, or a gateway,
-which only a driver that declares `sealed` is given. `effort` goes to the harness as it stands, and `sandbox` is one
-of the values the driver declared. `allow_native_children` lets the harness start agents of its own. A `HOME` in
+which only a driver that declares `sealed` is given. `effort` goes to the harness as it stands, `compact_at` is the
+context, in tokens by the harness's own count, past which it compacts before its next model call, and `sandbox` is
+one of the values the driver declared. `allow_native_children` lets the harness start agents of its own. A `HOME` in
 `env` is the harness's home. `wrap` is the argv of the isolation it runs in, which `Process` puts before its
 command, so that all it starts is confined with it, and is empty for a harness that runs unconfined.
 
@@ -1482,7 +1484,8 @@ that extension asks, and every approval comes to the runtime. A role's budget is
 On a gateway the launch is sealed: an agent directory of the agent's own, holding settings that retry nothing and warm
 no cache, none of the user's extensions, skills, templates, themes or project instructions, no built-in tool, and the
 gateway's model, our tools and the environment's beside them. Pi still compacts, through our extension, which runs pi's
-own `compact` with the gateway's compaction headers and keeps the id the model gave each of its calls.
+own `compact` with the gateway's compaction headers and keeps the id the model gave each of its calls, and a role's
+`compact_at` sets when.
 
 ### `platoon_harness.drivers.pi.PiDriver`
 
@@ -4580,12 +4583,14 @@ class Capabilities(Model):
     coverage: Mapping[Surface, Literal["observed", "partial", "none"]] = {}
     measures: frozenset[Literal["tokens", "usd"]] = frozenset()
     sandboxes: frozenset[str] = frozenset()
+    compact_at: bool = False
     sealed: bool = False
 ```
 
 What a driver declares of a harness. Absence means unsupported, and `levels` believes only what was verified.
 `native_children_off` says it turns the harness's own agents off for a launch whose role does not allow them, so a
-role on a harness with agents of its own that its driver cannot turn off must allow them. `sealed` says it launches
+role on a harness with agents of its own that its driver cannot turn off must allow them. `compact_at` says it has
+its harness compact before a model call once the context passes a role's `compact_at`. `sealed` says it launches
 on a gateway's access with nothing of the user's, which is the one launch a gateway admission gets.
 
 ### `platoon_harness.primitives.Changes`
@@ -9598,6 +9603,7 @@ class Role(Model):
     harness: str | Command
     model: str | None = None
     effort: str | None = None
+    compact_at: Positive | None = None
     preamble: Template | None = None
     instructions: str | None = None
     auth: str | None = None
@@ -9619,14 +9625,16 @@ A template for agents. `tools` lists op globs, and only ever narrows what the to
 
 `count` is how many start with the session: left out, one, or none if another role spawns this one. `delivery` is
 how a message reaches this role's inboxes, and `inbox_depth` how many entries one holds before refusing more.
-`effort` goes to the harness as it stands, and a harness that cannot honor it fails the spawn. `stays` says whether
-an agent is told to stay for the next message after its task, or to finish; one that does not stay finishes when a
-turn ends with nothing more to come. Left out, `stays` holds for agents the session starts and not for spawned ones,
-and a spawn may say otherwise. `on_parent_exit` says what becomes of an agent whose parent ends: `cancel-subtree`
-ends it too, `cancelled` if a turn of its was cut off and `retired` otherwise, and `adopt` gives it to the session.
-`allow_native_children` lets its harness start agents of its own, beside ours, which a role on a harness whose
-driver cannot turn them off, as on ACP, must say. `preamble` is the template of what its agents are told before
-`instructions`, its own words, in place of the team's.
+`effort` goes to the harness as it stands, and a harness that cannot honor it fails the spawn. `compact_at` is the
+context, in tokens by its harness's own count, past which an agent compacts before its next model call, on a driver
+that declares it; left out, its harness compacts by its own rule. `stays` says whether an agent is told to stay for
+the next message after its task, or to finish; one that does not stay finishes when a turn ends with nothing more to
+come. Left out, `stays` holds for agents the session starts and not for spawned ones, and a spawn may say otherwise.
+`on_parent_exit` says what becomes of an agent whose parent ends: `cancel-subtree` ends it too, `cancelled` if a
+turn of its was cut off and `retired` otherwise, and `adopt` gives it to the session. `allow_native_children` lets
+its harness start agents of its own, beside ours, which a role on a harness whose driver cannot turn them off, as on
+ACP, must say. `preamble` is the template of what its agents are told before `instructions`, its own words, in
+place of the team's.
 
 **`driver`**
 

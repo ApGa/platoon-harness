@@ -1090,6 +1090,30 @@ async def test_pi_compacts_and_retries_a_reply_its_gateway_cut_off_however_long(
     assert heard.of(Item)[-1].body == "done"
 
 
+@pytest.mark.parametrize(
+    "compact_at,compacts",
+    [(INPUT_TOKENS + OUTPUT_TOKENS - 1, True), (INPUT_TOKENS + OUTPUT_TOKENS, False)],
+    ids=["past", "at"],
+)
+async def test_pi_compacts_before_its_next_call_once_its_context_passes_compact_at(tmp_path, compact_at, compacts):
+    """A context past `compact_at`, by pi's count from the last reply's usage, is compacted before the next call, with
+    no request refused; one at it is not."""
+    second = Delivery(input="2", boundary="turn", text="go on", items=())
+    async with FakeModel(LONG, "the history", "the turn so far", "done", "the history") as model, FakeTools() as tools:
+        driver, heard = PiDriver(), Heard()
+        await driver.start(sealed(tmp_path, model, tools, goal="go", compact_at=compact_at), heard)
+        await heard.until(TurnEnded)
+        await driver.deliver(second)
+        await heard.until(TurnEnded, lambda _: len(heard.of(TurnEnded)) == 2)
+        await driver.stop(2.0)
+
+    turns = [call for call in model.calls if not call.carries(COMPACTION_HEADERS)]
+    before_second = model.calls[1 : model.calls.index(turns[1])]
+    assert all(call.response_id is not None for call in model.calls)
+    assert bool(before_second) == compacts and all(call.carries(COMPACTION_HEADERS) for call in before_second)
+    assert bool(heard.of(Compacted)) == compacts
+
+
 async def test_pi_compacts_through_our_extension_with_the_headers_and_reports_each_call_with_its_id(tmp_path):
     """A compaction of history and of a split turn's prefix is two calls: each carries the gateway's compaction headers,
     and each is reported, for that purpose, by the id the model gave it."""

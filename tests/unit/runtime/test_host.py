@@ -476,6 +476,16 @@ async def test_a_role_s_effort_reaches_its_harness(tmp_path, recording):
     assert recording.specs[0].effort == "low"
 
 
+async def test_a_role_s_compact_at_reaches_its_harness(tmp_path, recording):
+    declaring = recording().describe().capabilities.model_copy(update={"compact_at": True})
+    team = solo_with(lambda: recording(capabilities=declaring), compact_at=128_000)
+
+    async with Session.start(team, root=tmp_path) as session:
+        await in_state(session, "bob", "idle")
+
+    assert recording.specs[0].compact_at == 128_000
+
+
 async def test_a_harness_that_cannot_honor_an_effort_fails_its_spawn(tmp_path):
     async with Session.start(solo(effort="low"), root=tmp_path) as session:
         row = await asyncio.wait_for(ended(session, "bob"), SECONDS)

@@ -174,8 +174,10 @@ out. What a trainer can count on:
   arrive at once ([what runs at once](../architecture.md#what-runs-at-once)), so a server that runs tools one at a time
   across the agents sharing it makes them take turns.
 - **Each compaction call carries your `compaction_headers`,** and is reported as `model.call` of purpose `compaction`, with
-  the id your model gave it. Pi compacts when your gateway refuses a request as longer than its window, in its dialect's
-  own words, or cuts a reply off at a length limit, however long, and then retries it once. It knows no limit, so it asks
+  the id your model gave it. With a role's `compact_at`, pi compacts before its next call once its context passes that many
+  tokens by its own count: the last reply's usage, and an estimate of what came after it. Either way it compacts when your
+  gateway refuses a request as longer than its window, in its dialect's own words, or cuts a reply off at a length limit,
+  however long, and then retries it once. It knows no limit, so it asks
   each reply for more tokens than any window holds: a limit on a reply is yours to hold over the request's, and as pi
   cannot tell a reply cut off where the window's room ran out from one cut at your limit, set it above any reply you mean
   to keep.

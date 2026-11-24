@@ -62,7 +62,7 @@ place, or at the top, each as `team check` says it. What it allows shows in `tea
 changes as a diff of the file. Only the newest check is drawn.
 
 What only the file sets is kept as the file has it and named in its group: `extensions`, a `preamble`, a role's `tools`,
-`delivery`, `inbox_depth`, `on_parent_exit`, `allow_native_children` and `budget`, `topology.groups` and
+`compact_at`, `delivery`, `inbox_depth`, `on_parent_exit`, `allow_native_children` and `budget`, `topology.groups` and
 `topology.grants`, and a preset an extension gives or one used more than once. Edit those in the file.
 
 ### In the terminal
