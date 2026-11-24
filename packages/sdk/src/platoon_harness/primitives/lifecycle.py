@@ -458,11 +458,30 @@ def interrupt(txn: Txn, a: Interrupt) -> dict[str, Any]:
         nobody = f"neither {agent.name} nor anyone below it is in a turn or on its way to one"
         raise Refused("conflict", _unstoppable(txn, agent, at_work) if len(agents) == 1 else nobody)
     for found in stopping:
-        txn.emit("wake.quieted", f"wake/{found.name}", gist=f"wake of {found.name} quieted", agent=found.name)
-        close_holding(txn, found.id)
-        if txn.view(Stamps).turn(found.name) is not None or found.state == "waking":
-            txn.effect("interrupt", {"agent": found.name}, on_uncertain="retry", priority=1, agent=found.name)
+        _stop(txn, found)
     return {"stopped": [f"@{found.name}" for found in stopping]}
+
+
+def _stop(txn: Txn, agent: Agent) -> None:
+    """Quiet an agent's wake and stop the turn it is in or on its way to."""
+    txn.emit("wake.quieted", f"wake/{agent.name}", gist=f"wake of {agent.name} quieted", agent=agent.name)
+    close_holding(txn, agent.id)
+    if txn.view(Stamps).turn(agent.name) is not None or agent.state == "waking":
+        txn.effect("interrupt", {"agent": agent.name}, on_uncertain="retry", priority=1, agent=agent.name)
+
+
+@op("budget.lapse", on=lambda a: "budget/shared", runtime=True)
+def lapse(txn: Txn, a: Args) -> None:
+    """Fired by a timer: the shared wall clock ran out. Time passing alone exhausts a budget, and only this tells anyone
+    who sleeps until the journal moves. It interrupts every agent at work, as `agent.interrupt` would, since a harness
+    that never ends its turn would otherwise run on past it."""
+    if not txn.view(Budgets).exhausted(txn.now):
+        return
+    txn.emit("budget.lapsed", "budget/shared", gist="the wall budget ran out")
+    at_work = _at_work(txn)
+    for agent in sorted(txn.view(Agents).live(), key=lambda agent: agent.depth):
+        if _unstoppable(txn, agent, at_work) is None:
+            _stop(txn, agent)
 
 
 @op("agent.cancel", on=lambda a: f"agent/{a.agent}", tool=True)
@@ -943,8 +962,8 @@ def _done(txn: Txn, until: str, settled: bool) -> bool:
 
 def _scheduled(txn: Txn) -> bool:
     """Whether anything the journal knows of can still move this session with nobody acting. A lease's timer outlives
-    the lease, so a lease counts by its claim. A wall limit's lapse can only end the session, which moves nothing. An
-    extension daemon's private schedule is not in the journal."""
+    the lease, so a lease counts by its claim. With nobody at work, a wall limit's lapse can only end the session, which
+    moves nothing. An extension daemon's private schedule is not in the journal."""
     timers = txn.view(Timers).besides("lease.expire", "budget.lapse")
     return timers or txn.view(Tasks).any_claimed() or work(txn).due is not None
 

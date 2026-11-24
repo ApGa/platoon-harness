@@ -1034,6 +1034,27 @@ async def test_a_quiet_session_past_its_wall_limit_ends_and_does_not_hang(tmp_pa
     assert (ending.state, ending.reason) == ("closing", "budget_exhausted")
 
 
+async def test_a_turn_that_never_ends_is_interrupted_when_its_wall_limit_runs_out(tmp_path):
+    clock = ManualClock(1000.0)
+    team = Team.model_validate({"roles": {"bob": {"harness": scripted([Hang()])}}, "budget": {"wall": "1m"}})
+
+    async with Session.start(team, root=tmp_path, clock=clock) as session:
+        await session.send("@bob", "go")
+        await in_state(session, "bob", "running")
+        settling = asyncio.ensure_future(session.settled())
+        async with asyncio.timeout(SECONDS):
+            await clock.slept_until(1060.0)
+
+        clock.advance(60.0)
+
+        ending = await asyncio.wait_for(settling, SECONDS)
+        ended = await of_type(session, "turn.ended")
+
+    assert (ending.state, ending.reason) == ("closing", "budget_exhausted")
+    assert [event.data["reason"] for event in ended] == ["interrupted"]
+    assert [(row["agent"], row["state"], row["status"]) for row in ending.agents] == [("bob", "idle", None)]
+
+
 async def test_a_join_of_three_workers_costs_its_lead_one_turn_after_the_first(tmp_path):
     """The workers start idle and are told to go once the wait is placed, as a scripted worker is quicker than any."""
     names = ["a", "b", "c"]

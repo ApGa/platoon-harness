@@ -453,8 +453,8 @@ once that one has finished, so a failed `admit` stops its `launch`. An op may em
   `deny`, since a harness is blocked on it. A `deliver` that wakes an agent stays open until the turn begins, so `waking` always has
   an effect behind it and recovery needs no second path: past a minute, or at an interrupt, it fails, and its entries are queued again.
   What a driver wrote stays in the pipe of a harness that has stopped reading, and lands if it reads again, so that is at-least-once. An
-  `interrupt` or an `answer` that does not come back in a minute fails too, which leaves the turn open and the approval unanswered, and
-  only a wall limit ends a harness that stays that way.
+  `interrupt` or an `answer` that does not come back in a minute fails too, which leaves the turn open and the approval unanswered. A
+  wall limit's lapse interrupts it once more, and only cancelling its agent or the owner's stop ends a harness that stays that way.
 - **Recovery runs per agent at once,** and only for a session still open, but for an agent at rest, whose next handover brings its
   harness back (§7). A resumed harness gets a fresh credential through
   `Authority.admit(resumed=True)` and commits `agent.start` as `resumed`, which leaves the agent as it stood. A harness that took no turn
@@ -1038,7 +1038,8 @@ largest turn's cost times the live agents. Spawn reserves in the admission trans
 event, tried again when the budget moves.
 
 Time alone exhausts a `wall` limit, so a timer fires `budget.lapse` at the shared one, which moves the journal for whoever sleeps
-until it does. Measurements carry a label: `provider`, `estimated`, `lower_bound` or `unavailable`, and what the runtime counts itself,
+until it does, and interrupts every agent at work, as `agent.interrupt` would: the other units are spent at a turn's end, but a
+harness that never ends its turn would spend wall time without one. Each agent lives on, at rest. Measurements carry a label: `provider`, `estimated`, `lower_bound` or `unavailable`, and what the runtime counts itself,
 `turns` and `agents`, is `counted`, which no driver can claim. A turn nobody measured whole, a lost one or one measured only as a
 `lower_bound` among them, is charged what was measured plus its estimate, labelled `estimated`, and limits hold on that. So an interrupt, which no harness
 measures the cut call of, leaves a session to go on, and a role whose harness cannot measure a unit is charged its estimate for every

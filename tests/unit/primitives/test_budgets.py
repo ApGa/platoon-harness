@@ -499,6 +499,22 @@ async def test_a_wall_limit_that_runs_out_tells_whoever_sleeps_on_the_journal(ke
     assert result_of(kernel.query(kernel.runtime, "attention.list", {}))[-1]["kind"] == "budget"
 
 
+async def test_a_wall_limit_that_runs_out_interrupts_every_agent_at_work(kernel, clock):
+    for name in ("bob", "eve", "zed"):
+        await spawn(kernel, name, goal="")
+    await set_budget(kernel, limits={"wall": 60})
+    for name in ("bob", "eve"):
+        await wake(kernel, name)
+        await start_turn(kernel, name)
+
+    clock.advance(60.0)
+    result_of(await kernel.submit(kernel.runtime, "budget.lapse", {}))
+
+    ready = result_of(kernel.query(kernel.runtime, "effect.ready", {"kind": "interrupt"}))
+    assert sorted(row["agent"] for row in ready) == ["bob", "eve"]
+    assert [event.agent for event in of_type(kernel, "agent.ended")] == []
+
+
 async def test_a_wall_limit_that_was_raised_does_not_lapse_early(kernel, clock):
     await kernel.submit(kernel.runtime, "budget.set", {"limits": {"wall": 60}})
     await kernel.submit(kernel.runtime, "budget.set", {"limits": {"wall": 600}})

@@ -356,14 +356,6 @@ def set_budget(txn: Txn, a: SetBudget) -> None:
         txn.emit("timer.set", f"timer/{key}", gist=f"timer {key} set", data=timer)
 
 
-@op("budget.lapse", on=lambda a: "budget/shared", runtime=True)
-def lapse(txn: Txn, a: Args) -> None:
-    """Fired by a timer: the shared wall clock ran out. Time passing alone exhausts a budget, and only this tells anyone
-    who sleeps until the journal moves."""
-    if txn.view(Budgets).exhausted(txn.now):
-        txn.emit("budget.lapsed", "budget/shared", gist="the wall budget ran out")
-
-
 @op("budget.status", query=True)
 def budget_status(txn: Txn, a: Args) -> list[dict[str, Any]]:
     """Each limit with what is spent, held, and how well that is known."""
