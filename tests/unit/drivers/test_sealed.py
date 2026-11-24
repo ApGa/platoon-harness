@@ -190,7 +190,8 @@ async def test_a_bearer_reaches_a_harness_only_through_its_environment(tmp_path,
 
 async def test_a_sealed_pi_has_an_agent_directory_of_its_own_and_nothing_of_the_user_s(tmp_path, monkeypatch):
     """Its own settings, which retry nothing and warm no cache, none of the user's resources, no built-in tool, and a
-    window no context reaches, so that it compacts when its gateway refuses a request as too long."""
+    window and a reply limit nothing reaches, so that it compacts when its gateway refuses a request as too long or cuts
+    a reply off."""
     script = _stand(tmp_path, monkeypatch)
     monkeypatch.setenv("PI_CODING_AGENT_SESSION_DIR", str(tmp_path / "the user's sessions"))
     gateway = Gateway(origin="http://127.0.0.1:9", bearer=Secret(BEARER), model="fake-model", tools=None)
@@ -209,5 +210,6 @@ async def test_a_sealed_pi_has_an_agent_directory_of_its_own_and_nothing_of_the_
     assert {"--no-builtin-tools", "--no-context-files", "--no-skills", "--no-approve", "--offline"} <= set(argv)
     assert argv[argv.index("--provider") + 1] == config["provider"][0] == "platoon-harness"
     assert config["provider"][1]["baseUrl"] == "http://127.0.0.1:9/v1"
-    assert config["provider"][1]["models"][0]["contextWindow"] == 2**53 - 1
+    model = config["provider"][1]["models"][0]
+    assert (model["contextWindow"], model["maxTokens"]) == (2**53 - 1, 2**53 - 1)
     assert "environment" not in config and "PI_CODING_AGENT_SESSION_DIR" not in launch["env"]

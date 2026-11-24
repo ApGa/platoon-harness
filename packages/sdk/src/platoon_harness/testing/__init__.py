@@ -3,7 +3,18 @@
 from .conformance import chat_access, check_driver, goal
 from .extension import ExtensionChecks, check_extension
 from .harnesses import check_harness
-from .model import ENVIRONMENT_TOOL, ENVIRONMENT_TOOLS, FakeModel, Overflow, Request, Stall, Text, Thought, ToolCall
+from .model import (
+    ENVIRONMENT_TOOL,
+    ENVIRONMENT_TOOLS,
+    CutOff,
+    FakeModel,
+    Overflow,
+    Request,
+    Stall,
+    Text,
+    Thought,
+    ToolCall,
+)
 from .scripted import (
     SHELL,
     Ask,
@@ -33,6 +44,7 @@ __all__ = [
     "AskModel",
     "Call",
     "Compact",
+    "CutOff",
     "Do",
     "EndTurn",
     "Exit",

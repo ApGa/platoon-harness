@@ -8,6 +8,7 @@ import pytest
 from platoon_harness.testing import (
     ENVIRONMENT_TOOL,
     ENVIRONMENT_TOOLS,
+    CutOff,
     FakeModel,
     Overflow,
     Stall,
@@ -358,3 +359,35 @@ async def test_an_overflow_is_refused_in_the_dialect_s_own_error_form_and_names_
     assert status == 400 and said in json.dumps(json.loads(body))
     assert model.calls[0].response_id is None
     assert after["choices"][0]["message"]["content"] == "next"
+
+
+CUT = 100_000
+
+
+async def test_a_cut_off_reply_says_its_length_stop_and_output_in_each_dialect():
+    async with FakeModel(*[[Text("half"), CutOff(CUT)]] * 3) as model:
+        chat = await ask(model, CHAT)
+        messages = await ask(model, MESSAGES)
+        responses = await ask(model, RESPONSES)
+
+    assert (chat["choices"][0]["finish_reason"], chat["usage"]["completion_tokens"]) == ("length", CUT)
+    assert chat["choices"][0]["message"]["content"] == "half"
+    assert (messages["stop_reason"], messages["usage"]["output_tokens"]) == ("max_tokens", CUT)
+    assert [block["type"] for block in messages["content"]] == ["text"]
+    assert (responses["status"], responses["incomplete_details"]) == ("incomplete", {"reason": "max_output_tokens"})
+    assert responses["usage"]["output_tokens"] == CUT and len(responses["output"]) == 1
+
+
+async def test_a_cut_off_reply_streams_its_length_stop_and_output_in_each_dialect():
+    async with FakeModel(*[[Text("half"), CutOff(CUT)]] * 3) as model:
+        chat = [json.loads(data) for _, data in await stream(model, CHAT) if data != "[DONE]"]
+        messages = await stream(model, MESSAGES)
+        responses = await stream(model, RESPONSES)
+
+    finishes = [chunk["choices"][0]["finish_reason"] for chunk in chat if chunk["choices"]]
+    assert finishes[-1] == "length" and chat[-1]["usage"]["completion_tokens"] == CUT
+    delta = next(json.loads(data) for event, data in messages if event == "message_delta")
+    assert (delta["delta"]["stop_reason"], delta["usage"]["output_tokens"]) == ("max_tokens", CUT)
+    assert [event for event, _ in messages].count("content_block_start") == 1
+    event, data = responses[-1]
+    assert event == "response.incomplete" and json.loads(data)["response"]["usage"]["output_tokens"] == CUT

@@ -9865,6 +9865,16 @@ class Compact: ...
 Compact the context as a harness does: one model call asks for a summary, with the compaction headers a gateway
 gave, and what was said gives way to that summary.
 
+### `platoon_harness.testing.CutOff`
+
+```python
+@dataclass(frozen=True)
+class CutOff:
+    tokens: int
+```
+
+End the reply cut off at a length limit, after `tokens` tokens of output, in the dialect's own words.
+
 ### `platoon_harness.testing.Do`
 
 ```python

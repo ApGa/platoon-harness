@@ -174,8 +174,11 @@ out. What a trainer can count on:
   arrive at once ([what runs at once](../architecture.md#what-runs-at-once)), so a server that runs tools one at a time
   across the agents sharing it makes them take turns.
 - **Each compaction call carries your `compaction_headers`,** and is reported as `model.call` of purpose `compaction`, with
-  the id your model gave it. Pi compacts only when your gateway refuses a request as longer than its window, in its dialect's
-  own words, and then retries it once.
+  the id your model gave it. Pi compacts when your gateway refuses a request as longer than its window, in its dialect's
+  own words, or cuts a reply off at a length limit, however long, and then retries it once. It knows no limit, so it asks
+  each reply for more tokens than any window holds: a limit on a reply is yours to hold over the request's, and as pi
+  cannot tell a reply cut off where the window's room ran out from one cut at your limit, set it above any reply you mean
+  to keep.
 - **A sealed launch makes no call but its turns' and its compactions',** as it retries nothing and warms no cache.
 - **It is earned, never declared.** `doctor --check`, or `check_driver` with `write_conformance`, proves on `FakeModel` acting
   as a gateway that the first request goes under the bearer, holds none of the project's instructions and shows only our
@@ -275,7 +278,8 @@ digest. The form a gist is shown in is the SDK's to change, so read it there.
   server of three tools, `ENVIRONMENT_TOOLS`, at `/mcp`, which answers only a bearer it gave, with compaction headers of its own.
   The tools are `ENVIRONMENT_TOOL`, `ping`, and `finish` and `think`, named as harnesses name tools of their own. It
   logs every request with its bearer and headers, gives each response an id in its body, and answers an `Overflow` in its script
-  with each dialect's own refusal of a request too long for the model's window.
+  with each dialect's own refusal of a request too long for the model's window, and a `CutOff` with a reply cut off at a
+  length limit.
 - **`ScriptedDriver` launches sealed** with no binary: its tool calls are real MCP, its `AskModel` step a real model call, and its
   `Compact` step a compaction call with the headers.
 - **An example to read:** this repository's `tests/integration/test_contract.py`, whose

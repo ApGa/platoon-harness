@@ -80,9 +80,13 @@ _LOGINS: Mapping[str, Login] = {"oauth": "plan", "api_key": "key"}
 _TOOL_TIMEOUT_S = 600.0
 _NO_PRICE = {"input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0}
 _UNREACHED = 2**53 - 1
-"""The context window a sealed launch states, which no context reaches. A gateway names none, and pi takes one unstated
-as none at all, which would have it compact after every turn: so it compacts once its gateway refuses a request as too
-long, and retries that request once."""
+"""The context window and the reply limit a sealed launch states, which nothing reaches, since a gateway names neither.
+Pi takes a window unstated as none at all, which would have it compact after every turn: so it compacts once its gateway
+refuses a request as too long, and retries that request once. It takes a reply cut off below its limit as one that ran
+out of room, which it leaves out, compacts and retries once, and with no limit stated it never does: so it does so with
+any reply its gateway cuts off, however long, though it cannot tell one cut at a limit of the gateway's own. Pi asks
+each call for as many tokens as the window it states has room for, so a limit on a reply is the gateway's to hold over
+the request's."""
 _TOOLS_STATUS = "platoon_harness.tools"
 """The status our extension says the tools pi declares under, once ours have connected."""
 _COMPACTION_STATUS = "platoon_harness.compaction"
@@ -202,7 +206,7 @@ def _extension_config(spec: AgentSpec) -> str:
         bearer = f"${{{BEARER_VARIABLE}}}"
         config["provider"] = [
             _PROVIDER,
-            _provider(f"{access.origin}/v1", bearer, {**model, "contextWindow": _UNREACHED}),
+            _provider(f"{access.origin}/v1", bearer, {**model, "contextWindow": _UNREACHED, "maxTokens": _UNREACHED}),
         ]
         config["compaction"] = {"bearer": BEARER_VARIABLE, "headers": dict(access.compaction_headers)}
         if access.tools is not None:

@@ -86,7 +86,14 @@ class Overflow:
     response."""
 
 
-type Block = Text | Thought | ToolCall | Stall | Overflow
+@dataclass(frozen=True)
+class CutOff:
+    """End the reply cut off at a length limit, after `tokens` tokens of output, in the dialect's own words."""
+
+    tokens: int
+
+
+type Block = Text | Thought | ToolCall | Stall | Overflow | CutOff
 type Reply = str | Block | Sequence[Block]
 
 
@@ -152,7 +159,12 @@ def _names(tools: Sequence[Any]) -> Iterator[str]:
 def _blocks(reply: Reply) -> tuple[Block, ...]:
     if isinstance(reply, str):
         return (Text(reply),)
-    return (reply,) if isinstance(reply, Text | Thought | ToolCall | Stall | Overflow) else tuple(reply)
+    return (reply,) if isinstance(reply, Text | Thought | ToolCall | Stall | Overflow | CutOff) else tuple(reply)
+
+
+def _output(blocks: Sequence[Block]) -> int | None:
+    """The tokens of output a reply that was cut off says it gave, or None for one that ended of itself."""
+    return next((block.tokens for block in blocks if isinstance(block, CutOff)), None)
 
 
 def _named(blocks: Sequence[Block], number: int) -> tuple[Block, ...]:
@@ -203,17 +215,18 @@ class _Chat:
             "object": "chat.completion",
             "created": 0,
             "model": model,
-            "choices": [{"index": 0, "message": message, "finish_reason": "tool_calls" if calls else "stop"}],
-            "usage": _Chat.usage(),
+            "choices": [{"index": 0, "message": message, "finish_reason": _Chat.finish(blocks, bool(calls))}],
+            "usage": _Chat.usage(_output(blocks)),
         }
 
     @staticmethod
-    def usage() -> dict[str, int]:
-        return {
-            "prompt_tokens": INPUT_TOKENS,
-            "completion_tokens": OUTPUT_TOKENS,
-            "total_tokens": INPUT_TOKENS + OUTPUT_TOKENS,
-        }
+    def finish(blocks: Sequence[Block], calls: bool) -> str:
+        return "length" if _output(blocks) is not None else "tool_calls" if calls else "stop"
+
+    @staticmethod
+    def usage(output: int | None = None) -> dict[str, int]:
+        output = OUTPUT_TOKENS if output is None else output
+        return {"prompt_tokens": INPUT_TOKENS, "completion_tokens": output, "total_tokens": INPUT_TOKENS + output}
 
     @staticmethod
     def stream(blocks: Sequence[Block], id: str, model: str) -> Iterator[tuple[str | None, Any]]:
@@ -235,8 +248,8 @@ class _Chat:
                 arguments = {"arguments": json.dumps(block.arguments)}
                 yield delta({"tool_calls": [{"index": index, "function": arguments}]})
                 index += 1
-        yield delta({}, "tool_calls" if index else "stop")
-        yield None, {**base, "choices": [], "usage": _Chat.usage()}
+        yield delta({}, _Chat.finish(blocks, bool(index)))
+        yield None, {**base, "choices": [], "usage": _Chat.usage(_output(blocks))}
         yield None, "[DONE]"
 
 
@@ -261,25 +274,32 @@ class _Messages:
                 raise AssertionError(f"block {index} is not content")
 
     @staticmethod
-    def usage() -> dict[str, int]:
+    def usage(output: int | None = None) -> dict[str, int]:
         return {
             "input_tokens": INPUT_TOKENS,
-            "output_tokens": OUTPUT_TOKENS,
+            "output_tokens": OUTPUT_TOKENS if output is None else output,
             "cache_read_input_tokens": 0,
             "cache_creation_input_tokens": 0,
         }
 
     @staticmethod
+    def stop(blocks: Sequence[Block]) -> str:
+        if _output(blocks) is not None:
+            return "max_tokens"
+        return "tool_use" if any(isinstance(block, ToolCall) for block in blocks) else "end_turn"
+
+    @staticmethod
     def whole(blocks: Sequence[Block], id: str, model: str) -> dict[str, Any]:
+        content = [block for block in blocks if not isinstance(block, CutOff)]
         return {
             "id": id,
             "type": "message",
             "role": "assistant",
             "model": model,
-            "content": [_Messages.block(block, index) for index, block in enumerate(blocks)],
-            "stop_reason": "tool_use" if any(isinstance(block, ToolCall) for block in blocks) else "end_turn",
+            "content": [_Messages.block(block, index) for index, block in enumerate(content)],
+            "stop_reason": _Messages.stop(blocks),
             "stop_sequence": None,
-            "usage": _Messages.usage(),
+            "usage": _Messages.usage(_output(blocks)),
         }
 
     @staticmethod
@@ -297,7 +317,7 @@ class _Messages:
             return event("content_block_delta", index=index, delta=fields)
 
         yield event("message_start", message=start)
-        for index, block in enumerate(blocks):
+        for index, block in enumerate(block for block in blocks if not isinstance(block, CutOff)):
             match block:
                 case Text(text=text):
                     yield event("content_block_start", index=index, content_block={"type": "text", "text": ""})
@@ -312,11 +332,10 @@ class _Messages:
                     yield event("content_block_start", index=index, content_block=empty)
                     yield delta(index, type="input_json_delta", partial_json=json.dumps(call.arguments))
             yield event("content_block_stop", index=index)
-        stop = "tool_use" if any(isinstance(block, ToolCall) for block in blocks) else "end_turn"
         yield event(
             "message_delta",
-            delta={"stop_reason": stop, "stop_sequence": None},
-            usage={"output_tokens": OUTPUT_TOKENS},
+            delta={"stop_reason": _Messages.stop(blocks), "stop_sequence": None},
+            usage={"output_tokens": _Messages.usage(_output(blocks))["output_tokens"]},
         )
         yield event("message_stop")
 
@@ -366,26 +385,30 @@ class _Responses:
         return items
 
     @staticmethod
-    def usage() -> dict[str, Any]:
+    def usage(output: int | None = None) -> dict[str, Any]:
+        output = OUTPUT_TOKENS if output is None else output
         return {
             "input_tokens": INPUT_TOKENS,
             "input_tokens_details": {"cached_tokens": 0},
-            "output_tokens": OUTPUT_TOKENS,
+            "output_tokens": output,
             "output_tokens_details": {"reasoning_tokens": 0},
-            "total_tokens": INPUT_TOKENS + OUTPUT_TOKENS,
+            "total_tokens": INPUT_TOKENS + output,
         }
 
     @staticmethod
     def whole(blocks: Sequence[Block], id: str, model: str) -> dict[str, Any]:
-        return {
+        response = {
             "id": id,
             "object": "response",
             "created_at": 0,
             "status": "completed",
             "model": model,
             "output": _Responses.items(blocks),
-            "usage": _Responses.usage(),
+            "usage": _Responses.usage(_output(blocks)),
         }
+        if _output(blocks) is None:
+            return response
+        return {**response, "status": "incomplete", "incomplete_details": {"reason": "max_output_tokens"}}
 
     @staticmethod
     def stream(blocks: Sequence[Block], id: str, model: str) -> Iterator[tuple[str | None, Any]]:
@@ -413,7 +436,8 @@ class _Responses:
                         delta=piece,
                     )
             yield event("response.output_item.done", output_index=index, item=item)
-        yield event("response.completed", response=_Responses.whole(blocks, id, model))
+        whole = _Responses.whole(blocks, id, model)
+        yield event("response.completed" if whole["status"] == "completed" else "response.incomplete", response=whole)
 
 
 _DIALECTS = {"chat": _Chat, "messages": _Messages, "responses": _Responses}

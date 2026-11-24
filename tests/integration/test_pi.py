@@ -45,6 +45,7 @@ from platoon_harness.testing import (
     ENVIRONMENT_TOOLS,
     NAMESPACE,
     TOOL,
+    CutOff,
     FakeModel,
     FakeTools,
     Overflow,
@@ -1060,6 +1061,31 @@ async def test_pi_compacts_and_retries_on_a_dialects_overflow_refusal(tmp_path):
     refused, compacting, retried = model.calls[1:]
     assert refused.response_id is None and compacting.carries(COMPACTION_HEADERS)
     assert not retried.carries(COMPACTION_HEADERS) and retried.response_id is not None
+    assert ended.reason == "stopped" and heard.of(Compacted)
+    assert heard.of(Item)[-1].body == "done"
+
+
+async def test_pi_compacts_and_retries_a_reply_its_gateway_cut_off_however_long(tmp_path):
+    """A reply cut off however long: pi knows no limit and asks each call for more than any window holds, so a gateway
+    cuts a reply off where the room in the window runs out, or at a limit of its own. Pi takes it as one that ran out of
+    room, leaves it out, compacts and retries it once, and the turn ends on the retry's answer."""
+    replies = [
+        [LONG, ToolCall(f"mcp__environment__{ENVIRONMENT_TOOL}", {"note": "a"})],
+        [Text("half a thought"), CutOff(100_000)],
+        "the summary",
+        "done",
+    ]
+    async with FakeModel(*replies) as model, FakeTools() as tools:
+        driver, heard = PiDriver(), Heard()
+        await driver.start(sealed(tmp_path, model, tools, goal="go"), heard)
+        ended = await heard.until(TurnEnded)
+        await driver.stop(2.0)
+
+    asked = [call.json.get("max_completion_tokens") or call.json.get("max_tokens") for call in model.calls]
+    cut, compacting, retried = model.calls[1:]
+    assert all(tokens > 2**52 for tokens in asked)
+    assert cut.response_id is not None and compacting.carries(COMPACTION_HEADERS)
+    assert not retried.carries(COMPACTION_HEADERS) and not retried.says("half a thought")
     assert ended.reason == "stopped" and heard.of(Compacted)
     assert heard.of(Item)[-1].body == "done"
 
