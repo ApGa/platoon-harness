@@ -74,7 +74,7 @@ _DEFAULT = Capabilities(
     approvals="native",
     call_ids="call",
     dialects={"chat"},
-    measures={"tokens"},
+    measures={"tokens", "calls"},
     coverage={"prompt": "observed", "tool_results": "observed"},
     sealed=True,
 )

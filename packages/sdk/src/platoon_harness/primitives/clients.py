@@ -231,7 +231,7 @@ class Attention(View):
 
     @fold("budget.lapsed")
     def budget_lapsed(self, event: Event) -> None:
-        self._raise(event.stream, "budget", event, self._set_budget("shared"))
+        self._raise(event.stream, "budget", event, self._set_budget(event.stream.removeprefix("budget/")))
 
     @fold("budget.set")
     def budget_set(self, event: Event) -> None:

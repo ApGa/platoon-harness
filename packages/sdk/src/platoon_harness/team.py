@@ -82,13 +82,15 @@ Amount = Annotated[StrictInt | StrictFloat, Field(gt=0, allow_inf_nan=False)]
 
 class Budget(Model):
     """Limits on a session or a role. `estimate` is what one turn is reserved in `tokens` or `usd` before it is
-    measured, and charged on top of what was measured when nobody measured it whole, so a limit in either needs one."""
+    measured, and charged on top of what was measured when nobody measured it whole, so a limit in either needs one.
+    `calls` counts the model calls of agents' turns as their harnesses report them, and is told to the agents."""
 
     tokens: Positive | None = None
     usd: Amount | None = None
     turns: Positive | None = None
     agents: Positive | None = None
     wall: Duration | None = None
+    calls: Positive | None = None
     estimate: Annotated[Mapping[Literal["tokens", "usd"], Amount], Sorted] = {}
 
 
@@ -296,6 +298,9 @@ def _unmeasured(budget: Budget, where: str, role: Role, capabilities: Capabiliti
         if getattr(budget, unit) is not None and unit not in capabilities.measures:
             what = f"`{role.driver}` cannot measure {unit}, so each of its turns is charged its estimate"
             yield Problem(f"{where}.{unit}", what, "warning")
+    if budget.calls is not None and "calls" not in capabilities.measures:
+        what = f"`{role.driver}` does not report its model calls, so a calls limit holds on none"
+        yield Problem(f"{where}.calls", what)
 
 
 def _population(team: Team, role: str) -> float:

@@ -405,7 +405,7 @@ async def test_what_each_role_would_be_told_is_what_a_session_tells_it(tmp_path,
         "worker": {"harness": harness(recording), "preamble": "You are @{name}.\n{ending}"},
     }
     topology = {"edges": {"lead": ["children", "human"], "worker": ["parent"]}, "limits": {"max_hops": 4}}
-    team = Team.model_validate({"roles": roles, "topology": topology})
+    team = Team.model_validate({"roles": roles, "topology": topology, "budget": {"calls": 50}})
     expected = await told(team)
 
     async with Session.start(team, root=tmp_path) as session:

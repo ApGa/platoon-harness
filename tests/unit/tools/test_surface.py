@@ -37,7 +37,7 @@ from platoon_harness.tools.surface import (
 )
 
 from ..kernel.support import grant
-from ..primitives.support import spawn
+from ..primitives.support import result_of, spawn
 from ..primitives.test_tool_surface import NEVER_REFUSED
 from ..topology.support import PRESET_TEAMS
 from .support import BUILT, enrolled
@@ -292,6 +292,21 @@ async def test_the_preamble_tells_an_agent_how_to_end_by_whether_it_stays(kernel
     assert "a turn that only ends leaves you here for the next message" in staying
     assert "Make `agent_finish` your last call only when told to finish" in staying
     assert "When your goal is done" not in staying
+
+
+async def test_the_preamble_tells_an_agent_the_calls_limits_over_it(kernel, lead, worker):
+    assert "model calls" not in preamble(kernel, worker[0])
+    result_of(await kernel.submit(kernel.runtime, "budget.set", {"limits": {"calls": 800}}))
+    result_of(await kernel.submit(kernel.runtime, "budget.set", {"scope": "role:worker", "limits": {"calls": 200}}))
+
+    text = preamble(kernel, worker[0])
+
+    assert (
+        "This session may make 800 model calls in all. Your role may make 200 model calls in all. "
+        "A compaction's calls are not among them. `session_status` says how many are left, and you are told as they "
+        "run down."
+    ) in text
+    assert "Your role" not in preamble(kernel, lead[0])
 
 
 async def test_the_preamble_points_a_shell_at_help(kernel, lead):
@@ -555,7 +570,7 @@ def test_a_slot_nobody_fills_is_refused_with_the_nearest():
 
 
 def test_the_default_template_fills_every_slot():
-    every = {"name", "tools", "help", "peers", "roles", "channels", "waiting", "citing", "ending"}
+    every = {"name", "tools", "help", "peers", "roles", "channels", "calls", "waiting", "citing", "ending"}
     assert set(slots(PREAMBLE)) == every
 
 

@@ -7,7 +7,7 @@ from pydantic import Field
 
 from platoon_harness.kernel import NAME, Args, Event, Refused, Stamps, Timer, Txn, View, fold, op
 
-Unit = Literal["tokens", "usd", "turns", "agents", "wall"]
+Unit = Literal["tokens", "usd", "turns", "agents", "wall", "calls"]
 Label = Literal["provider", "estimated", "lower_bound", "unavailable"]
 
 _FROM_BEST = ("counted", *get_args(Label))
@@ -42,7 +42,7 @@ class Budgets(View):
     """Limits per scope, `shared` or `role:x`. Spending is also kept per `agent:x`, for the roster, and when the session
     ended, which no wall time is spent past."""
 
-    version = 4
+    version = 5
     schema = """
     CREATE TABLE v_budgets(
         scope TEXT PRIMARY KEY,
@@ -74,6 +74,7 @@ class Budgets(View):
         PRIMARY KEY (agent, unit)
     ) WITHOUT ROWID, STRICT;
     CREATE TABLE v_budgets_ended(id INTEGER PRIMARY KEY CHECK (id = 1), at REAL) STRICT;
+    CREATE TABLE v_budgets_roles(agent TEXT PRIMARY KEY, role TEXT NOT NULL) WITHOUT ROWID, STRICT;
     """
 
     @fold("budget.set")
@@ -101,6 +102,7 @@ class Budgets(View):
     @fold("budget.reserved")
     def reserved(self, event: Event) -> None:
         role = event.data["role"]
+        self.db.execute("INSERT OR IGNORE INTO v_budgets_roles VALUES (?, ?)", (event.agent, role))
         for unit, amount in event.data["amounts"].items():
             self.db.execute(
                 "INSERT INTO v_budgets_reserved(agent, unit, role, amount) VALUES (?, ?, ?, ?) "
@@ -129,6 +131,14 @@ class Budgets(View):
             "ON CONFLICT DO UPDATE SET amount = amount + excluded.amount, label = excluded.label",
             (agent, unit, amount, label),
         )
+
+    @fold("model.called")
+    def called(self, event: Event) -> None:
+        """A model call of a turn spends one of `calls` as it is reported, not at the turn's end: one its harness gave
+        a purpose of its own, such as a compaction's, is no turn's. An agent's role is the one its spawn reserved."""
+        if event.data.get("purpose") is None:
+            row = self.db.execute("SELECT role FROM v_budgets_roles WHERE agent = ?", (event.agent,)).fetchone()
+            self._charge(row and row["role"], event.agent, "calls", 1.0, "counted")
 
     @fold("budget.reconciled")
     def reconciled(self, event: Event) -> None:
@@ -174,8 +184,10 @@ class Budgets(View):
         self.db.execute("DELETE FROM v_budgets_reserved WHERE agent = ?", (event.agent,))
         self.db.execute("DELETE FROM v_budgets_turn WHERE agent = ?", (event.agent,))
 
-    def _charge(self, role: str, agent: str | None, unit: str, amount: float, label: str, unmeasured: int = 0) -> None:
-        for scope in ("shared", f"role:{role}", f"agent:{agent}"):
+    def _charge(
+        self, role: str | None, agent: str | None, unit: str, amount: float, label: str, unmeasured: int = 0
+    ) -> None:
+        for scope in ("shared", *([f"role:{role}"] if role else ()), f"agent:{agent}"):
             row = self.db.execute(
                 "SELECT label FROM v_budgets_spent WHERE scope = ? AND unit = ?", (scope, unit)
             ).fetchone()
@@ -247,6 +259,15 @@ class Budgets(View):
             if (found := self._scope(scope)) is not None:
                 for unit, limit in found.limits.items():
                     self._check_limit(scope, found, unit, limit, wanted.get(unit, 0.0), now)
+
+    def calls(self, role: str | None) -> list[tuple[str, float, float]]:
+        """Each `calls` limit over an agent of `role`, the shared one first, with what is spent of it."""
+        over = []
+        for scope in ("shared", *([f"role:{role}"] if role else ())):
+            found = self._scope(scope)
+            if found is not None and "calls" in found.limits:
+                over.append((scope, found.limits["calls"], self.spent(scope, "calls")[0]))
+        return over
 
     def exhausted(self, now: float) -> bool:
         """Whether the shared budget has run out, which stops every kind of session. A reservation spends nothing."""

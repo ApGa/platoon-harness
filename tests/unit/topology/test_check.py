@@ -316,6 +316,13 @@ def test_a_limit_in_a_unit_a_harness_cannot_measure_holds_on_its_estimates_and_s
     assert "roles.a.budget.tokens" not in text(warnings(team, capabilities=capabilities))
 
 
+def test_a_calls_limit_needs_a_harness_that_reports_its_calls():
+    counting = MEASURING.model_copy(update={"measures": {"tokens", "usd", "calls"}})
+    roles = {"a": Role(harness="claude"), "b": Role(harness="pi")}
+    found = errors(Team(roles=roles, budget=Budget(calls=800)), capabilities={"claude": MEASURING, "pi": counting})
+    assert found == ["budget.calls: `claude` does not report its model calls, so a calls limit holds on none"]
+
+
 def test_the_runtime_measures_turns_agents_and_wall_for_everyone():
     team = Team(roles={"a": Role(harness="pi")}, budget=Budget(turns=5, agents=2, wall="2h"))
     assert errors(team, capabilities={"pi": BLIND}) == []

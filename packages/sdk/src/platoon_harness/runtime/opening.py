@@ -226,7 +226,7 @@ def _channel(name: str, channel: Any) -> dict[str, Any]:
 
 def _budget(scope: str, budget: Budget) -> dict[str, Any] | None:
     """The limits a session enforces, in seconds, and the estimate a turn is reserved, or nothing if it has neither."""
-    units = {unit: getattr(budget, unit) for unit in ("tokens", "usd", "turns", "agents", "wall")}
+    units = {unit: amount for unit, amount in budget if unit != "estimate"}
     limits = {unit: seconds(amount) if unit == "wall" else amount for unit, amount in units.items() if amount}
     return {"scope": scope, "limits": limits, "estimate": dict(budget.estimate)} if limits or budget.estimate else None
 
@@ -313,10 +313,13 @@ async def told(team: Team) -> dict[str, str | None]:
 @contextlib.asynccontextmanager
 async def _rehearsed(team: Team, capabilities: Mapping[str, Capabilities]) -> AsyncGenerator[Kernel]:
     """A resolved team's session, opened as a runtime opens one, in a folder thrown away after, with no harness. Its
-    limits and budgets are left out, as nothing an agent is told says them, so that an agent of every role can start."""
-    roles = {name: role.model_copy(update={"budget": Budget()}) for name, role in team.roles.items()}
+    limits and budgets are left out, so that an agent of every role can start, all but its calls limits, which an agent
+    is told and which keep no agent from starting."""
+    roles = {
+        name: role.model_copy(update={"budget": Budget(calls=role.budget.calls)}) for name, role in team.roles.items()
+    }
     topology = team.topology.model_copy(update={"limits": Limits()})
-    team = team.model_copy(update={"roles": roles, "budget": Budget(), "topology": topology})
+    team = team.model_copy(update={"roles": roles, "budget": Budget(calls=team.budget.calls), "topology": topology})
     loaded = [*PRIMITIVES, *(Installed()[name] for name in team.extensions)]
     with tempfile.TemporaryDirectory() as folder:
         kernel = Kernel.open(Path(folder), extensions=loaded)

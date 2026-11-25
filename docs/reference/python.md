@@ -4284,7 +4284,7 @@ Boundary = Literal["turn", "tool", "model_call"]
 
 ```python
 class Budgets(View):
-    version = 4
+    version = 5
     schema = """
     CREATE TABLE v_budgets(
         scope TEXT PRIMARY KEY,
@@ -4316,6 +4316,7 @@ class Budgets(View):
         PRIMARY KEY (agent, unit)
     ) WITHOUT ROWID, STRICT;
     CREATE TABLE v_budgets_ended(id INTEGER PRIMARY KEY CHECK (id = 1), at REAL) STRICT;
+    CREATE TABLE v_budgets_roles(agent TEXT PRIMARY KEY, role TEXT NOT NULL) WITHOUT ROWID, STRICT;
     """
 ```
 
@@ -4377,6 +4378,16 @@ def usage(self, event: Event) -> None: ...
 ```
 
 A unit with no amount still says how well the turn is known, when its label says it is not known whole.
+
+**`called`**
+
+```python
+@fold("model.called")
+def called(self, event: Event) -> None: ...
+```
+
+A model call of a turn spends one of `calls` as it is reported, not at the turn's end: one its harness gave
+a purpose of its own, such as a compaction's, is no turn's. An agent's role is the one its spawn reserved.
 
 **`reconciled`**
 
@@ -4459,6 +4470,14 @@ def check(self, role: str, wanted: dict[str, float], now: float) -> None: ...
 
 Refuse `over_budget` past a limit, and `unavailable` when what a limit holds on has no amount, each naming
 the scope and the unit.
+
+**`calls`**
+
+```python
+def calls(self, role: str | None) -> list[tuple[str, float, float]]: ...
+```
+
+Each `calls` limit over an agent of `role`, the shared one first, with what is spent of it.
 
 **`exhausted`**
 
@@ -4581,7 +4600,7 @@ class Capabilities(Model):
     call_ids: Literal["none", "agent", "call"] = "none"
     dialects: frozenset[Literal["chat", "responses", "messages"]] = frozenset()
     coverage: Mapping[Surface, Literal["observed", "partial", "none"]] = {}
-    measures: frozenset[Literal["tokens", "usd"]] = frozenset()
+    measures: frozenset[Literal["tokens", "usd", "calls"]] = frozenset()
     sandboxes: frozenset[str] = frozenset()
     compact_at: bool = False
     sealed: bool = False
@@ -4589,7 +4608,8 @@ class Capabilities(Model):
 
 What a driver declares of a harness. Absence means unsupported, and `levels` believes only what was verified.
 `native_children_off` says it turns the harness's own agents off for a launch whose role does not allow them, so a
-role on a harness with agents of its own that its driver cannot turn off must allow them. `compact_at` says it has
+role on a harness with agents of its own that its driver cannot turn off must allow them. `measures` holds `calls`
+when it reports every model call of a turn as `model.call` as the call is made. `compact_at` says it has
 its harness compact before a model call once the context passes a role's `compact_at`. `sealed` says it launches
 on a gateway's access with nothing of the user's, which is the one launch a gateway admission gets.
 
@@ -9576,11 +9596,13 @@ class Budget(Model):
     turns: Positive | None = None
     agents: Positive | None = None
     wall: Duration | None = None
+    calls: Positive | None = None
     estimate: Annotated[Mapping[Literal["tokens", "usd"], Amount], Sorted] = {}
 ```
 
 Limits on a session or a role. `estimate` is what one turn is reserved in `tokens` or `usd` before it is
 measured, and charged on top of what was measured when nobody measured it whole, so a limit in either needs one.
+`calls` counts the model calls of agents' turns as their harnesses report them, and is told to the agents.
 
 ### `platoon_harness.team.Capabilities`
 
@@ -10419,6 +10441,7 @@ You are @{name}. You coordinate with this session through these tools, by exactl
 You can message: {peers}.
 You can start agents in these roles: {roles}.
 Channels: {channels}.
+{calls}
 {waiting}
 {citing}
 {ending}"""

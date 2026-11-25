@@ -107,11 +107,21 @@ async def test_what_a_role_would_be_told_is_said_of_a_driver_that_cannot_describ
     ],
 )
 async def test_what_each_role_would_be_told_is_said_whatever_limits_one_agent_of_each(bounds):
-    """No limit and no budget is in what an agent is told, and a team that runs within them is shown whole."""
+    """No limit and no budget but a calls limit is in what an agent is told, and a team that runs within them is shown
+    whole."""
     roles = {"lead": {"harness": scripted(), "may_spawn": ["critic", "worker"]}, "critic": {"harness": scripted()}}
     team = team_of(roles={**roles, "worker": {"harness": scripted()}}, **bounds)
 
     assert sorted(await told(team)) == ["critic", "lead", "worker"]
+
+
+async def test_what_each_role_would_be_told_states_the_calls_limits_over_it():
+    roles = {"lead": {"harness": scripted(), "budget": {"calls": 20}}, "worker": {"harness": scripted()}}
+
+    shown = await told(team_of(roles=roles, budget={"calls": 50, "agents": 1}))
+
+    assert "This session may make 50 model calls in all. Your role may make 20" in shown["lead"]
+    assert "Your role" not in shown["worker"] and "50 model calls" in shown["worker"]
 
 
 async def test_a_role_only_a_role_nothing_starts_may_spawn_is_shown_as_its_child():
@@ -451,6 +461,17 @@ async def test_budgets_are_set_shared_and_per_role_in_seconds(opened):
         ("shared", "turns"): 9.0,
         ("shared", "wall"): 7200.0,
         ("role:lead", "tokens"): 500.0,
+    }
+
+
+async def test_a_calls_limit_reaches_the_session(opened):
+    counting = scripted(capabilities=MEASURING.model_copy(update={"measures": {"tokens", "usd", "calls"}}))
+    team = team_of(roles={"lead": {"harness": counting, "budget": {"calls": 200}}}, budget={"calls": 800})
+    kernel, *_ = await opened(team)
+
+    assert {(row["scope"], row["unit"]): row["limit"] for row in query(kernel, "budget.status")} == {
+        ("shared", "calls"): 800.0,
+        ("role:lead", "calls"): 200.0,
     }
 
 

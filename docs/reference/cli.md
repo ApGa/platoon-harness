@@ -633,7 +633,7 @@ platoon-harness session status SESSION
 
 Say whether this session is settled and what remains.
 
-Asked in a turn, that turn is among `blockers`. A message can un-settle it; only close ends it. `stalled` says it has stopped short of `until` with nothing scheduled, so only someone acting can move it.
+Asked in a turn, that turn is among `blockers`. A message can un-settle it; only close ends it. `stalled` says it has stopped short of `until` with nothing scheduled, so only someone acting can move it. `calls`: model calls left of each limit over you.
 
 For example:
 

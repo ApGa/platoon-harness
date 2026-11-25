@@ -1031,15 +1031,15 @@ that asked, however that turn ended, since a resumed harness has forgotten it.
 
 ### Budgets
 
-`Budgets` holds limits for `tokens`, `usd`, `turns`, `agents`, `wall`, shared and per role.
+`Budgets` holds limits for `tokens`, `usd`, `turns`, `agents`, `wall` and `calls`, shared and per role.
 
 A wake reserves an estimate; turn end reconciles it. An agent holds one turn's reservation. So overshoot is bounded by the
 largest turn's cost times the live agents. Spawn reserves in the admission transaction, and a wake refused for budget is an
 event, tried again when the budget moves.
 
 Time alone exhausts a `wall` limit, so a timer fires `budget.lapse` at the shared one, which moves the journal for whoever sleeps
-until it does, and interrupts every agent at work, as `agent.interrupt` would: the other units are spent at a turn's end, but a
-harness that never ends its turn would spend wall time without one. Each agent lives on, at rest. Measurements carry a label: `provider`, `estimated`, `lower_bound` or `unavailable`, and what the runtime counts itself,
+until it does, and interrupts every agent at work, as `agent.interrupt` would: the other units but `calls` are spent at a turn's
+end, but a harness that never ends its turn would spend wall time without one. Each agent lives on, at rest. Measurements carry a label: `provider`, `estimated`, `lower_bound` or `unavailable`, and what the runtime counts itself,
 `turns` and `agents`, is `counted`, which no driver can claim. A turn nobody measured whole, a lost one or one measured only as a
 `lower_bound` among them, is charged what was measured plus its estimate, labelled `estimated`, and limits hold on that. So an interrupt, which no harness
 measures the cut call of, leaves a session to go on, and a role whose harness cannot measure a unit is charged its estimate for every
@@ -1049,6 +1049,16 @@ one, as a reservation takes them, and a role's estimate reaches the session with
 with no amount, as unknown is not zero, and a limit set after turns like that were charged has nothing to hold on and refuses
 `unavailable`, saying to remove it. Budget exhaustion means spent, never merely reserved. Native
 subagents spend outside admission, which is a labelled gap. `over_budget` is policy; `unavailable` is infrastructure.
+
+`calls` counts the model calls of agents' turns as their harnesses report them, and is spent as each is reported, not at the
+turn's end: a call its harness gave a purpose of its own, such as a compaction's, is no turn's and spends none. A driver that
+declares `calls` among its `measures` reports every model call of its turns, and `team check` refuses a calls limit over a role
+on any other, as nothing would count it. It is the limit agents are told: each agent's preamble states every calls limit over
+it, `session.status` says what is left of each, and as one passes a quarter, a half, three quarters and nine tenths spent, every
+agent it covers is told what is left, steered when it is at work on an inbox that steers and else at its next turn, so the
+notice wakes nobody, unless a turn ends before its steer is handed over. Like `wall`, it is spent within a turn, so once it runs
+out `budget.lapsed` says so and every agent it covers that is at work is interrupted, and a call past it, which a turn in flight
+can make, stops its own agent.
 
 ## 8. Topology
 
@@ -1296,7 +1306,7 @@ Absence means unsupported, as in ACP.
 | `call_ids` | `none`, `agent`, `call` |
 | `dialects` | `chat`, `responses`, `messages` |
 | `coverage` | `surface → observed | partial | none`, for `prompt`, `tool_results`, `shell_reads`, `files`, `native_children`, `compaction`, `external` |
-| `measures` | Budget units it reports, of `tokens` and `usd`. The runtime counts `turns`, `agents` and `wall` for every harness |
+| `measures` | Budget units it reports, of `tokens`, `usd` and `calls`, which says it reports every model call of its turns. The runtime counts `turns`, `agents` and `wall` for every harness |
 | `sandboxes` | The values a role's `sandbox` may take |
 | `compact_at` | It has its harness compact before a model call once the context passes a role's `compact_at`. A role's on any other driver fails at `team check` |
 | `sealed` | It launches on a gateway's access with nothing of the user's. A gateway goes to no other driver: that launch fails, naming why |
@@ -1428,8 +1438,9 @@ instructions, skills, slash commands, hooks and compaction interact with coordin
 `PREAMBLE`, which renders what the preamble said before it was a template byte for byte, but for a line that would name no peer or no
 channel, which goes as any line whose slots all come out empty does, as a test holds for every preset's roles on each surface. A slot
 is a word in braces, and `{{` and `}}` write a brace. Per agent and per surface the runtime fills five values: `name`, `tools` by
-their exact names, `peers` it can message, as `@a, @b`, `roles` it can start and `channels`. It fills four sentences of ours, `help`
-on how to ask `ph` for a tool's arguments, on that surface alone, `waiting` and `ending`, taught as above, so one that names a tool
+their exact names, `peers` it can message, as `@a, @b`, `roles` it can start and `channels`. It fills five sentences of ours, `help`
+on how to ask `ph` for a tool's arguments, on that surface alone, `calls`, the calls limits over it (§7), `waiting` and `ending`,
+taught as above, so one that names a tool
 the agent lacks is left out, and `citing`, which asks an agent holding a write of content, an op that takes `based_on`, to put there
 the `ref` of what its write rests on. That slot is the one place an agent is asked to cite: a tool's description says what
 `based_on` is and never asks, so a template without the slot asks nothing, and a citation is taken all the same. Each is empty where it would say nothing, `peers` with nobody in it among them, and the default template

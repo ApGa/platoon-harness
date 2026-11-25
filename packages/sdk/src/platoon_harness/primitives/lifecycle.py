@@ -1,5 +1,6 @@
 """Agents and sessions, from spawn to the one ended transition."""
 
+import contextlib
 from collections.abc import Sequence
 from pathlib import PurePath
 from typing import Annotated, Any, Literal
@@ -81,6 +82,8 @@ _NOTICE = (
     "Your last turn was cut off by {cause}. Any tool call in it may have run, in part or in full, whatever your "
     "history shows, and none was repeated. Check before you repeat anything, then carry on."
 )
+_CALLS_TOLD_AT = (0.25, 0.5, 0.75, 0.9)
+"""The shares of a `calls` limit spent at which the agents it covers are told what is left."""
 _STAYS = (
     "It stays after its task for the next message, and what it says at the end of each of its turns comes back to you. "
     "Message it for more. To end it, tell it to finish. `agent.retire` ends it when it is idle. `agent.cancel` ends it "
@@ -484,6 +487,38 @@ def lapse(txn: Txn, a: Args) -> None:
             _stop(txn, agent)
 
 
+def _calls_left(scope: str, left: float, limit: float) -> str:
+    whose = "This session has" if scope == "shared" else f"Role `{scope.removeprefix('role:')}` has"
+    return f"{whose} {left:g} of its {limit:g} model calls left."
+
+
+def _spent_call(txn: Txn, agent: Agent) -> None:
+    """A model call of a turn of `agent`'s, which spends one of each `calls` limit over it. As a limit runs down, every
+    agent it covers is told what is left: steered, when it is at work on an inbox that steers, and else at its next
+    turn, so the notice wakes nobody, unless a turn ends before its steer is handed over. Once a limit runs out, those
+    at work are interrupted, as the wall's lapse does, since a harness that never ends its turn would call on: the call
+    that spends the last stops every one of them, and one past it, which a turn in flight can make, stops its own."""
+    over = txn.view(Budgets).calls(agent.role)
+    at_work = _at_work(txn) if over else set()
+    for scope, limit, spent in over:
+        covered = [one for one in txn.view(Agents).live() if scope in ("shared", f"role:{one.role}")]
+        if spent >= limit:
+            last = spent - 1 < limit
+            if last:
+                ran_out = "the calls budget ran out" if scope == "shared" else f"the calls budget of {scope} ran out"
+                txn.emit("budget.lapsed", f"budget/{scope}", gist=ran_out)
+            for one in sorted(covered if last else [agent], key=lambda one: one.depth):
+                if _unstoppable(txn, one, at_work) is None:
+                    _stop(txn, one)
+        elif any(spent - 1 < share * limit <= spent for share in _CALLS_TOLD_AT):
+            told = _calls_left(scope, limit - spent, limit)
+            for one in covered:
+                inbox = txn.view(Channels).get(f"inbox/{one.name}")
+                steered = one.name in at_work and inbox is not None and inbox.delivery == "steer"
+                with contextlib.suppress(Refused):  # A full inbox takes no notice, and the call stands.
+                    post(txn, f"inbox/{one.name}", told, wake=None if steered else False)
+
+
 @op("agent.cancel", on=lambda a: f"agent/{a.agent}", tool=True)
 def cancel(txn: Txn, a: Named) -> None:
     """End an agent now, mid-turn if need be, with the children that cannot outlive it. Its tasks reopen. Refused
@@ -840,6 +875,8 @@ def report(txn: Txn, a: AgentReport) -> None:
             data = call.model_dump(exclude={"type"})
             gist = f"{name} called a model"
             txn.emit("model.called", f"turn/{name}", gist=gist, agent=name, data=data, model=_model(call_id))
+            if call.purpose is None:
+                _spent_call(txn, agent)
         case ChildSeen() as child:
             data = child.model_dump(exclude={"type"})
             txn.emit("child.seen", f"agent/{name}", gist=f"{name} has a native child", agent=name, data=data)
@@ -991,8 +1028,10 @@ def _standing(txn: Txn) -> dict[str, Any]:
 def session_status(txn: Txn, a: Args) -> dict[str, Any]:
     """Say whether this session is settled and what remains. Asked in a turn, that turn is among `blockers`. A message
     can un-settle it; only close ends it. `stalled` says it has stopped short of `until` with nothing scheduled, so only
-    someone acting can move it."""
-    return _standing(txn)
+    someone acting can move it. `calls`: model calls left of each limit over you."""
+    over = txn.view(Budgets).calls(txn.me.role)
+    left = {scope: {"limit": limit, "left": max(limit - spent, 0)} for scope, limit, spent in over}
+    return {**_standing(txn), "calls": left}
 
 
 def _came_to(txn: Txn, state: str) -> str:

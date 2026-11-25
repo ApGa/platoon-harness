@@ -567,8 +567,12 @@ async def measures_reported(rig: _Rig) -> None:
     await rig.until(TurnEnded)
     usages = [report for report in rig.reports if isinstance(report, Usage)]
 
-    for unit in rig.capabilities.measures:
+    for unit in rig.capabilities.measures - {"calls"}:
         _expect(any(getattr(usage, unit) is not None for usage in usages), f"no {unit} came with the turn")
+    if "calls" in rig.capabilities.measures:
+        reported = sum(isinstance(report, ModelCall) and report.purpose is None for report in rig.reports)
+        said = len(rig.model.calls)
+        _expect(reported == said, f"it reported {reported} model calls of its turn, and the model took {said}")
     if "tokens" in rig.capabilities.measures:
         counted = sum(usage.tokens or 0 for usage in usages)
         said = len(rig.model.calls) * (INPUT_TOKENS + OUTPUT_TOKENS)

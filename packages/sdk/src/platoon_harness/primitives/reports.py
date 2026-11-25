@@ -77,7 +77,8 @@ def _unproven(txn: Txn, agent: str) -> int | None:
 class Capabilities(Model):
     """What a driver declares of a harness. Absence means unsupported, and `levels` believes only what was verified.
     `native_children_off` says it turns the harness's own agents off for a launch whose role does not allow them, so a
-    role on a harness with agents of its own that its driver cannot turn off must allow them. `compact_at` says it has
+    role on a harness with agents of its own that its driver cannot turn off must allow them. `measures` holds `calls`
+    when it reports every model call of a turn as `model.call` as the call is made. `compact_at` says it has
     its harness compact before a model call once the context passes a role's `compact_at`. `sealed` says it launches
     on a gateway's access with nothing of the user's, which is the one launch a gateway admission gets."""
 
@@ -94,7 +95,7 @@ class Capabilities(Model):
     call_ids: Literal["none", "agent", "call"] = "none"
     dialects: frozenset[Literal["chat", "responses", "messages"]] = frozenset()
     coverage: Mapping[Surface, Literal["observed", "partial", "none"]] = {}
-    measures: frozenset[Literal["tokens", "usd"]] = frozenset()
+    measures: frozenset[Literal["tokens", "usd", "calls"]] = frozenset()
     sandboxes: frozenset[str] = frozenset()
     compact_at: bool = False
     sealed: bool = False

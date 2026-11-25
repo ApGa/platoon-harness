@@ -19,17 +19,19 @@ _NAMESPACE_SHAPE = re.compile(r"[A-Za-z0-9_-]+")
 _SENTENCE = re.compile(r"(?<=\.)\s+")
 OP_NAMED = re.compile(r"`([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)*)`")
 """A name in backticks, as words name an op or an argument, with the name as its one group."""
-_SLOTS = ("name", "tools", "help", "peers", "roles", "channels", "waiting", "citing", "ending")
+_SLOTS = ("name", "tools", "help", "peers", "roles", "channels", "calls", "waiting", "citing", "ending")
 """What a preamble template's slots hold for one agent, on its harness's surface. `name`, `tools`, `peers`, `roles` and
 `channels` are values: its name, its tools by their exact names, who it can message, which roles it can start and its
-channels. `help`, `waiting`, `citing` and `ending` are sentences of ours: how to ask `ph` for help, how to wait, to cite
-what a write rests on and how to end. Each is empty where it would say nothing."""
+channels. `help`, `calls`, `waiting`, `citing` and `ending` are sentences of ours: how to ask `ph` for help, how many
+model calls it and those it shares them with may make, how to wait, to cite what a write rests on and how to end. Each
+is empty where it would say nothing."""
 PREAMBLE = """\
 You are @{name}. You coordinate with this session through these tools, by exactly these names: {tools}.
 {help}
 You can message: {peers}.
 You can start agents in these roles: {roles}.
 Channels: {channels}.
+{calls}
 {waiting}
 {citing}
 {ending}"""
@@ -271,6 +273,23 @@ def _ending(kernel: Kernel, agent: Principal) -> str:
     return _STAYING if status["parent"] is None else _ANSWERING.format(parent=status["parent"])
 
 
+def _calls(limits: Mapping[str, Mapping[str, float]]) -> str:
+    """The `calls` limits over an agent, by scope as `session.status` says them, as it is told them at launch."""
+    told = [
+        f"{'This session' if scope == 'shared' else 'Your role'} may make {found['limit']:g} model calls in all."
+        for scope, found in limits.items()
+    ]
+    if not told:
+        return ""
+    return " ".join(
+        [
+            *told,
+            "A compaction's calls are not among them. `session.status` says how many are left, and "
+            "you are told as they run down.",
+        ]
+    )
+
+
 def slots(template: str) -> tuple[str, ...]:
     """The slots a preamble template fills, in order, or `ValueError` naming what is wrong with it."""
     try:
@@ -319,6 +338,8 @@ def preamble(kernel: Kernel, agent: Principal, surface: Surface = tool_name, tem
             channels.result, "channels", lambda found: f"{found['name']} ({found['kind']})", surface("channel.list")
         )
     teach = _teacher(surface, kernel.ops, held)
+    if "session.status" in held and (status := kernel.query(agent, "session.status", {})).refusal is None:
+        values["calls"] = teach(_calls(status.result["calls"]))
     values["waiting"] = teach(_PARKING)
     if any("based_on" in op["schema"].get("properties", {}) for op in tools):
         values["citing"] = _CITING

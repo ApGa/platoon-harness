@@ -109,6 +109,7 @@ At `[roles.<name>.budget]`, `[budget]`.
 
 Limits on a session or a role. `estimate` is what one turn is reserved in `tokens` or `usd` before it is
 measured, and charged on top of what was measured when nobody measured it whole, so a limit in either needs one.
+`calls` counts the model calls of agents' turns as their harnesses report them, and is told to the agents.
 
 | Key | Type | Default |
 |---|---|---|
@@ -117,6 +118,7 @@ measured, and charged on top of what was measured when nobody measured it whole,
 | `turns` | integer, above 0 | none |
 | `agents` | integer, above 0 | none |
 | `wall` | duration, such as `30m` | none |
+| `calls` | integer, above 0 | none |
 | `estimate` | numbers, above 0, by `tokens` or `usd` | `{}` |
 
 ## AuthProfile

@@ -523,3 +523,112 @@ async def test_a_wall_limit_that_was_raised_does_not_lapse_early(kernel, clock):
     result_of(await kernel.submit(kernel.runtime, "budget.lapse", {}))
 
     assert of_type(kernel, "budget.lapsed") == []
+
+
+async def at_work(kernel, *names: str, role: str = "worker") -> None:
+    """Spawn agents of `role` and start a turn of each."""
+    for name in names:
+        await spawn(kernel, name, role=role, goal="")
+        await wake(kernel, name)
+        await start_turn(kernel, name)
+
+
+async def model_call(kernel, name: str, call_id: str, purpose: str | None = None) -> None:
+    await report(kernel, name, "model.call", call_id=call_id, purpose=purpose)
+
+
+def calls_left(kernel) -> list[tuple[str, str, str]]:
+    told = [event for event in of_type(kernel, "message.sent") if "model calls left" in event.gist]
+    return [(event.stream, event.gist, event.data["delivery"]) for event in told]
+
+
+async def test_a_calls_limit_spends_each_model_call_of_a_turn_as_it_is_reported(kernel):
+    await set_budget(kernel, limits={"calls": 10})
+    await at_work(kernel, "bob")
+
+    await model_call(kernel, "bob", "c1")
+    await model_call(kernel, "bob", "c2", purpose="compaction")
+    await model_call(kernel, "bob", "c3")
+
+    row = limit(kernel, "calls")
+    assert (row["spent"], row["label"]) == (2, "counted")
+
+
+async def test_agents_are_told_what_is_left_of_a_calls_limit_as_it_runs_down(kernel):
+    await set_budget(kernel, limits={"calls": 8})
+    await at_work(kernel, "bob", role="steerer")
+    await spawn(kernel, "eve", goal="")
+
+    for number in range(4):
+        await model_call(kernel, "bob", f"c{number}")
+
+    assert calls_left(kernel) == [
+        ("inbox/bob", "This session has 6 of its 8 model calls left.", "steer"),
+        ("inbox/eve", "This session has 6 of its 8 model calls left.", "next-turn"),
+        ("inbox/bob", "This session has 4 of its 8 model calls left.", "steer"),
+        ("inbox/eve", "This session has 4 of its 8 model calls left.", "next-turn"),
+    ]
+
+
+async def test_a_calls_limit_that_runs_out_interrupts_every_agent_at_work(kernel):
+    await set_budget(kernel, limits={"calls": 2})
+    await at_work(kernel, "bob", "eve")
+    await spawn(kernel, "zed", goal="")
+
+    await model_call(kernel, "bob", "c1")
+    await model_call(kernel, "eve", "c2")
+
+    ready = result_of(kernel.query(kernel.runtime, "effect.ready", {"kind": "interrupt"}))
+    assert sorted(row["agent"] for row in ready) == ["bob", "eve"]
+    assert of_type(kernel, "budget.lapsed")[0].gist == "the calls budget ran out"
+    assert result_of(kernel.query(kernel.runtime, "attention.list", {}))[-1]["kind"] == "budget"
+
+
+async def test_a_calls_limit_runs_out_once_however_many_calls_follow(kernel):
+    await set_budget(kernel, limits={"calls": 1})
+    await at_work(kernel, "bob")
+
+    await model_call(kernel, "bob", "c1")
+    await model_call(kernel, "bob", "c2")
+
+    assert len(of_type(kernel, "budget.lapsed")) == 1
+    assert limit(kernel, "calls")["spent"] == 2
+
+
+async def test_a_spent_calls_limit_refuses_the_next_wake(kernel):
+    await set_budget(kernel, limits={"calls": 1})
+    await at_work(kernel, "bob")
+    await model_call(kernel, "bob", "c1")
+    await end_turn(kernel, "bob")
+
+    assert await wake(kernel, "bob") is None
+    assert of_type(kernel, "wake.refused")[-1].data["detail"]["unit"] == "calls"
+
+
+async def test_a_role_s_calls_limit_covers_only_its_agents(kernel):
+    await set_budget(kernel, scope="role:steerer", limits={"calls": 1})
+    await at_work(kernel, "bob", role="steerer")
+    await at_work(kernel, "eve")
+
+    await model_call(kernel, "eve", "c1")
+    await model_call(kernel, "bob", "c2")
+
+    ready = result_of(kernel.query(kernel.runtime, "effect.ready", {"kind": "interrupt"}))
+    assert [row["agent"] for row in ready] == ["bob"]
+    assert [event.stream for event in of_type(kernel, "budget.lapsed")] == ["budget/role:steerer"]
+
+
+async def test_session_status_says_how_many_calls_are_left_of_each_limit_over_its_caller(kernel):
+    await set_budget(kernel, limits={"calls": 5})
+    await set_budget(kernel, scope="role:steerer", limits={"calls": 3})
+    bob = await spawn(kernel, "bob", role="steerer", goal="")
+    eve = await spawn(kernel, "eve", goal="")
+    await wake(kernel, "bob")
+    await start_turn(kernel, "bob")
+    await model_call(kernel, "bob", "c1")
+
+    assert result_of(kernel.query(bob, "session.status", {}))["calls"] == {
+        "shared": {"limit": 5, "left": 4},
+        "role:steerer": {"limit": 3, "left": 2},
+    }
+    assert result_of(kernel.query(eve, "session.status", {}))["calls"] == {"shared": {"limit": 5, "left": 4}}

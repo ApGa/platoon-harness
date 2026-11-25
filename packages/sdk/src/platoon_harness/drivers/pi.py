@@ -153,7 +153,7 @@ _CAPABILITIES = Capabilities(
     call_ids="call",
     dialects={"chat"},
     coverage={"prompt": "partial", "tool_results": "observed", "compaction": "observed"},
-    measures={"tokens", "usd"},
+    measures={"tokens", "usd", "calls"},
     compact_at=True,
     sealed=True,
 )
