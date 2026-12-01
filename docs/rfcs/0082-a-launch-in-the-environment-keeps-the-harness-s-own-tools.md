@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft |
+| Status | Accepted |
 | Created | 2026-11-13 |
 | Authors | Apurva Gandhi (`ApGa`) |
 | Builds on | [`drivers/__init__.py`](../../packages/sdk/src/platoon_harness/drivers/__init__.py), [`runtime/authority.py`](../../packages/sdk/src/platoon_harness/runtime/authority.py), [`runtime/host.py`](../../packages/sdk/src/platoon_harness/runtime/host.py), [`drivers/levels.py`](../../packages/sdk/src/platoon_harness/drivers/levels.py), [`drivers/env.py`](../../packages/sdk/src/platoon_harness/drivers/env.py), [`drivers/wire.py`](../../packages/sdk/src/platoon_harness/drivers/wire.py), [`drivers/pi.py`](../../packages/sdk/src/platoon_harness/drivers/pi.py), [`drivers/openhands/agent.py`](../../packages/sdk/src/platoon_harness/drivers/openhands/agent.py), [`testing/scripted.py`](../../packages/sdk/src/platoon_harness/testing/scripted.py), [`testing/conformance.py`](../../packages/sdk/src/platoon_harness/testing/conformance.py), [architecture sections 9](../architecture.md#9-drivers), [14](../architecture.md#14-training) and [15](../architecture.md#15-security), [RFC 0049](0049-the-contract-a-training-authority-gets.md), which this extends, and [RFC 0053](0053-a-gateway-admission-launches-sealed.md), which this amends |

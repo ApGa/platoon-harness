@@ -7,7 +7,7 @@ Python API, the team file or the command line, and a patch release only fixes bu
 without a leading underscore that a class it lists defines; nothing else is, and a name the
 [Python API reference](docs/reference/python.md) marks experimental is part of it too.
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-11-30)
 
 - **A result made from a read-only installation speaks for it wherever it is mounted.** Where every path a harness reads
   to run lies on a read-only mount, its conformance result names those paths, and speaks for an agent whose harness runs

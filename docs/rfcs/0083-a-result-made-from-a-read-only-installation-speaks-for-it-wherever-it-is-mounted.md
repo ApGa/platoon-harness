@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Draft |
+| Status | Accepted |
 | Created | 2026-11-13 |
 | Authors | Apurva Gandhi (`ApGa`) |
 | Builds on | [`drivers/levels.py`](../../packages/sdk/src/platoon_harness/drivers/levels.py), [`testing/conformance.py`](../../packages/sdk/src/platoon_harness/testing/conformance.py), [`testing/harnesses.py`](../../packages/sdk/src/platoon_harness/testing/harnesses.py), [`runtime/paths.py`](../../packages/sdk/src/platoon_harness/runtime/paths.py), [`runtime/opening.py`](../../packages/sdk/src/platoon_harness/runtime/opening.py), [`runtime/host.py`](../../packages/sdk/src/platoon_harness/runtime/host.py), the command line's [`machine.py`](../../packages/cli/src/platoon_harness_cli/machine.py), [architecture section 9.3](../architecture.md#93-verified-not-believed), [RFC 0034](0034-isolation-is-an-extension-s-and-the-runtime-s-git-runs-inside-it.md), [RFC 0044](0044-a-level-is-earned-on-the-machine-that-runs-it.md), which this amends, [RFC 0072](0072-acp-agents-are-driven-by-a-first-party-extension-that-names-its-own-check.md), [RFC 0081](0081-platoon-harness-is-one-distribution-with-the-command-line-as-its-cli-extra.md) and [RFC 0082](0082-a-launch-in-the-environment-keeps-the-harness-s-own-tools.md) |

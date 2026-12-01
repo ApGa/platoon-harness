@@ -95,8 +95,8 @@ amended or extended an RFC.
 | [0079](0079-a-client-edits-the-project-s-team-file-in-place-from-fields-made-from-its-schema.md) | A client edits the project's team file in place, from fields made from its schema | Accepted |
 | [0080](0080-a-replay-is-a-read-only-copy-of-a-session-s-record-through-its-playhead.md) | A replay is a read-only copy of a session's record through its playhead | Accepted |
 | [0081](0081-platoon-harness-is-one-distribution-with-the-command-line-as-its-cli-extra.md) | platoon-harness is one distribution, with the command line as its cli extra | Accepted |
-| [0082](0082-a-launch-in-the-environment-keeps-the-harness-s-own-tools.md) | A launch in the environment keeps the harness's own tools | Draft |
-| [0083](0083-a-result-made-from-a-read-only-installation-speaks-for-it-wherever-it-is-mounted.md) | A result made from a read-only installation speaks for it wherever it is mounted | Draft |
+| [0082](0082-a-launch-in-the-environment-keeps-the-harness-s-own-tools.md) | A launch in the environment keeps the harness's own tools | Accepted |
+| [0083](0083-a-result-made-from-a-read-only-installation-speaks-for-it-wherever-it-is-mounted.md) | A result made from a read-only installation speaks for it wherever it is mounted | Accepted |
 
 `tests/unit/docs/test_rfcs.py` checks that this table lists every RFC with the title and status the RFC itself gives, so
 add the row in the same pull request as the RFC.

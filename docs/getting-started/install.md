@@ -62,7 +62,7 @@ interpreter of its own.
 
 ```console
 $ platoon-harness --version
-platoon-harness 0.1.0
+platoon-harness 0.2.0
 $ platoon-harness doctor
 ```
 
@@ -71,7 +71,7 @@ On a machine with `claude` and `codex` signed in on plans, no pi or opencode, an
 your own, and `...` for a line per installed driver and extension:
 
 ```text
-platoon-harness 0.1.0
+platoon-harness 0.2.0
 claude     2.1.319 (Claude Code), plan login, checked on 2.1.319: 26 passed, 4 skipped, none failed
 codex      codex-cli 0.167.0, plan login, checked on 0.167.0: 25 passed, 5 skipped, none failed
 opencode   not on PATH

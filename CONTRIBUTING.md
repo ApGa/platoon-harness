@@ -75,7 +75,7 @@ CI's test job sets. The fast and browser tests need no harness, login or model k
    ```
 
    ```text
-   platoon-harness 0.1.0
+   platoon-harness 0.2.0
    ```
 
 **Next:** [run the tests](#run-the-tests).
@@ -385,7 +385,7 @@ whose required reviewer, a maintainer, approves each deployment. A tag ruleset l
    - in `packages/sdk/src/platoon_harness/version.py`, the one place the version is set;
    - in [CHANGELOG.md](CHANGELOG.md), by dating the release's heading, `## 0.2.0 (unreleased)` becoming
      `## 0.2.0 (YYYY-MM-DD)` with the day it merges;
-   - on each page that shows what `--version` prints, `platoon-harness 0.1.0` today: this guide, whose line a
+   - on each page that shows what `--version` prints, `platoon-harness 0.2.0` today: this guide, whose line a
      test holds to the version, and [Install](docs/getting-started/install.md).
 
 3. Check the pull request as the release workflow does, with the commands below, run with `GITHUB_REF_NAME=vX.Y.Z` set
