@@ -51,10 +51,10 @@ def test_a_component_records_its_provenance(site):
         "ballot",
         "2.4.6",
         entry_points={EXTENSIONS: {"ballot": "b:extension"}},
-        requires=("platoon-harness>=0.1,<0.2",),
+        requires=("platoon-harness>=0.2,<0.3",),
     )
     assert find(EXTENSIONS, "ballot") == Component(
-        EXTENSIONS, "ballot", "b:extension", "ballot", "2.4.6", (">=0.1,<0.2",)
+        EXTENSIONS, "ballot", "b:extension", "ballot", "2.4.6", (">=0.2,<0.3",)
     )
 
 
@@ -114,15 +114,15 @@ def test_an_incompatible_requirement_is_caught_before_import(site):
     "requirement",
     [
         "platoon-harness",
-        "platoon-harness>=0.1,<0.2",
-        "platoon_harness>=0.1",
-        "Platoon.Harness==0.1.*",
-        "platoon-harness~=0.1.0",
-        "platoon-harness!=0.2",
+        "platoon-harness>=0.2,<0.3",
+        "platoon_harness>=0.2",
+        "Platoon.Harness==0.2.*",
+        "platoon-harness~=0.2.0",
+        "platoon-harness!=0.3",
         "platoon-harness<1",
-        "platoon-harness==0.1",
-        "platoon-harness (>=0.1)",
-        "platoon-harness[cli]>=0.1",
+        "platoon-harness==0.2",
+        "platoon-harness (>=0.2)",
+        "platoon-harness[cli]>=0.2",
         "platoon-harness>=9; extra == 'future'",
         "something-else>=9",
         "platoon-harness-sdk>=9",
@@ -136,13 +136,13 @@ def test_requirements_this_sdk_meets(site, requirement):
 @pytest.mark.parametrize(
     "requirement",
     [
-        "platoon-harness>=0.2",
-        "platoon-harness<0.1",
-        "platoon-harness==0.2.*",
-        "platoon-harness!=0.1.*",
-        "platoon-harness~=0.2.0",
-        "platoon-harness>0.1.0",
-        "platoon-harness<=0.0.9",
+        "platoon-harness>=0.3",
+        "platoon-harness<0.2",
+        "platoon-harness==0.3.*",
+        "platoon-harness!=0.2.*",
+        "platoon-harness~=0.3.0",
+        "platoon-harness>0.2.0",
+        "platoon-harness<=0.1.9",
         "platoon-harness>=9 ; python_version >= '3'",
         "Platoon.Harness>=9",
     ],
