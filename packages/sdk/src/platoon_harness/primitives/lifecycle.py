@@ -1,6 +1,5 @@
 """Agents and sessions, from spawn to the one ended transition."""
 
-import contextlib
 from collections.abc import Sequence
 from pathlib import PurePath
 from typing import Annotated, Any, Literal
@@ -25,7 +24,7 @@ from platoon_harness.kernel import (
 
 from .agents import Agent, Agents, Kept
 from .approvals import Approvals, ask
-from .budgets import Budgets, reconcile, reserve
+from .budgets import Budgets, SetBudget, apply_budget, reconcile, reserve
 from .channels import Channels, regroup
 from .clients import Gaps
 from .common import (
@@ -473,12 +472,44 @@ def _stop(txn: Txn, agent: Agent) -> None:
         txn.effect("interrupt", {"agent": agent.name}, on_uncertain="retry", priority=1, agent=agent.name)
 
 
+def _covered_agents(txn: Txn, scope: str) -> list[Agent]:
+    return [one for one in txn.view(Agents).live() if scope in ("shared", f"role:{one.role}")]
+
+
+def _lapse_calls(txn: Txn, scope: str, at_work: set[str], stopped: set[str]) -> None:
+    ran_out = "the calls budget ran out" if scope == "shared" else f"the calls budget of {scope} ran out"
+    txn.emit("budget.lapsed", f"budget/{scope}", gist=ran_out)
+    for one in sorted(_covered_agents(txn, scope), key=lambda one: one.depth):
+        if one.name not in stopped and _unstoppable(txn, one, at_work) is None:
+            _stop(txn, one)
+            stopped.add(one.name)
+
+
+def _calls_exhausted(txn: Txn, scope: str) -> bool:
+    role = scope.removeprefix("role:") if scope.startswith("role:") else None
+    return any(found == scope and spent >= limit for found, limit, spent in txn.view(Budgets).calls(role))
+
+
+@op("budget.set", on=lambda a: f"budget/{a.scope}")
+def set_budget(txn: Txn, a: SetBudget) -> None:
+    """Set a scope's limits and turn estimate, replacing what it had whole. Refused `invalid` for a `tokens` or `usd`
+    limit with no estimate in that unit, its own or, for a role, the shared one, which a turn nobody measured whole
+    could not be charged."""
+    was = _calls_exhausted(txn, a.scope)
+    apply_budget(txn, a)
+    if not was and _calls_exhausted(txn, a.scope):
+        _lapse_calls(txn, a.scope, _at_work(txn), set())
+
+
 @op("budget.lapse", on=lambda a: "budget/shared", runtime=True)
 def lapse(txn: Txn, a: Args) -> None:
     """Fired by a timer: the shared wall clock ran out. Time passing alone exhausts a budget, and only this tells anyone
     who sleeps until the journal moves. It interrupts every agent at work, as `agent.interrupt` would, since a harness
     that never ends its turn would otherwise run on past it."""
-    if not txn.view(Budgets).exhausted(txn.now):
+    if not any(
+        row["scope"] == "shared" and row["unit"] == "wall" and row["spent"] >= row["limit"]
+        for row in txn.view(Budgets).status(txn.now)
+    ):
         return
     txn.emit("budget.lapsed", "budget/shared", gist="the wall budget ran out")
     at_work = _at_work(txn)
@@ -494,29 +525,36 @@ def _calls_left(scope: str, left: float, limit: float) -> str:
 
 def _spent_call(txn: Txn, agent: Agent) -> None:
     """A model call of a turn of `agent`'s, which spends one of each `calls` limit over it. As a limit runs down, every
-    agent it covers is told what is left: steered, when it is at work on an inbox that steers, and else at its next
+    agent it covers is told what is left: steered, when it is in a turn on an inbox that steers, and else at its next
     turn, so the notice wakes nobody, unless a turn ends before its steer is handed over. Once a limit runs out, those
     at work are interrupted, as the wall's lapse does, since a harness that never ends its turn would call on: the call
     that spends the last stops every one of them, and one past it, which a turn in flight can make, stops its own."""
     over = txn.view(Budgets).calls(agent.role)
-    at_work = _at_work(txn) if over else set()
+    if not over:
+        return
+    at_work = _at_work(txn)
+    stopped: set[str] = set()
+    exhausted: set[str] = set()
     for scope, limit, spent in over:
-        covered = [one for one in txn.view(Agents).live() if scope in ("shared", f"role:{one.role}")]
-        if spent >= limit:
-            last = spent - 1 < limit
-            if last:
-                ran_out = "the calls budget ran out" if scope == "shared" else f"the calls budget of {scope} ran out"
-                txn.emit("budget.lapsed", f"budget/{scope}", gist=ran_out)
-            for one in sorted(covered if last else [agent], key=lambda one: one.depth):
-                if _unstoppable(txn, one, at_work) is None:
-                    _stop(txn, one)
-        elif any(spent - 1 < share * limit <= spent for share in _CALLS_TOLD_AT):
-            told = _calls_left(scope, limit - spent, limit)
-            for one in covered:
-                inbox = txn.view(Channels).get(f"inbox/{one.name}")
-                steered = one.name in at_work and inbox is not None and inbox.delivery == "steer"
-                with contextlib.suppress(Refused):  # A full inbox takes no notice, and the call stands.
-                    post(txn, f"inbox/{one.name}", told, wake=None if steered else False)
+        if spent < limit:
+            continue
+        exhausted.update(one.name for one in _covered_agents(txn, scope))
+        if spent - 1 < limit:
+            _lapse_calls(txn, scope, at_work, stopped)
+        elif agent.name not in stopped and _unstoppable(txn, agent, at_work) is None:
+            _stop(txn, agent)
+            stopped.add(agent.name)
+    stamps = txn.view(Stamps)
+    for scope, limit, spent in over:
+        if spent >= limit or not any(spent - 1 < share * limit <= spent for share in _CALLS_TOLD_AT):
+            continue
+        told = _calls_left(scope, limit - spent, limit)
+        for one in _covered_agents(txn, scope):
+            if one.name in exhausted:
+                continue
+            inbox = txn.view(Channels).get(f"inbox/{one.name}")
+            steered = stamps.turn(one.name) is not None and inbox is not None and inbox.delivery == "steer"
+            post(txn, f"inbox/{one.name}", told, wake=None if steered else False)
 
 
 @op("agent.cancel", on=lambda a: f"agent/{a.agent}", tool=True)

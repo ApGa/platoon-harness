@@ -314,8 +314,11 @@ class PiDriver:
         access = spec.access
         if not isinstance(access, Gateway) and _BASE_URL in access and _KEY not in access:
             raise DriverError(f"{_BASE_URL} with no {_KEY} would reach nobody's model: name one too")
-        if not isinstance(access, Gateway) and spec.compact_at is not None:
-            raise DriverError("in your own setup pi compacts as your settings say: `compact_at` holds on a gateway")
+        if spec.compact_at is not None:
+            if not isinstance(access, Gateway):
+                raise DriverError("in your own setup pi compacts as your settings say: `compact_at` holds on a gateway")
+            if spec.compact_at <= 0 or spec.compact_at >= _UNREACHED:
+                raise DriverError(f"`compact_at` must be between 1 and {_UNREACHED - 1}, got {spec.compact_at}")
         self._native = spec.resume or str(uuid4())
         self._folder = spec.folder
         spec.folder.mkdir(mode=0o700, parents=True, exist_ok=True)

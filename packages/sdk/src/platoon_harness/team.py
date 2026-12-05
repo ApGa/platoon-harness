@@ -38,7 +38,7 @@ from platoon_harness.tools.surface import OP_NAMED
 from platoon_harness.topology.compile import arcs, compile, reach, scopes, structure
 from platoon_harness.topology.presets import PRESETS, Preset, expand, finish, preset_name
 from platoon_harness.topology.show import describe
-from platoon_harness.topology.spec import RELATIONS, Topology
+from platoon_harness.topology.spec import RELATIONS, Topic, Topology
 
 _FAN_OUT = 8
 _MEASURED = ("tokens", "usd")
@@ -430,13 +430,40 @@ def _warnings(team: Team) -> Iterable[Problem]:
                     what = f"`{selector}` reaches nobody: relations come from `may_spawn`, and none makes this one true"
                     yield Problem(f"topology.edges.{role}", what, "warning")
 
+    direct: dict[str, set[str]] = {name: set() for name in team.roles}
+    for role, selectors in team.topology.edges.items():
+        for sender in team.roles if role == "all" else (role,):
+            if sender in direct:
+                for selector in selectors:
+                    direct[sender] |= reach(team, sender, selector)
+
     for name, channel in team.topology.channels.items():
+        readers = {role for selector in channel.readers for role in reach(team, "", selector)} & team.roles.keys()
         if channel.delivery in WAKING:
-            readers = {role for selector in channel.readers for role in reach(team, "", selector)}
-            fan_out = sum(_population(team, role) for role in readers & team.roles.keys())
+            fan_out = sum(_population(team, role) for role in readers)
             if fan_out > _FAN_OUT:
                 how_many = "an unbounded number of" if fan_out == math.inf else fan_out
                 what = f"each entry can wake {how_many} agents. Prefer `next-turn`, or `coalesce` the wakes"
+                yield Problem(f"topology.channels.{name}.delivery", what, "warning")
+        elif isinstance(channel, Topic) and channel.notify == "threads":
+            writers = {target for selector in channel.writers for target in reach(team, "", selector)}
+            waking_readers = {role for role in readers if team.roles[role].delivery in WAKING}
+            if {"human", "program"} & writers:
+                fan_out = sum(_population(team, role) for role in waking_readers)
+            else:
+                fan_out = max(
+                    (
+                        sum(_population(team, role) for role in waking_readers & direct[writer])
+                        for writer in writers & team.roles.keys()
+                    ),
+                    default=0,
+                )
+            if fan_out > _FAN_OUT:
+                how_many = "an unbounded number of" if fan_out == math.inf else fan_out
+                what = (
+                    f"each new thread can wake {how_many} agents through their inboxes. "
+                    "Prefer `coalesce`, or a non-waking inbox `delivery`"
+                )
                 yield Problem(f"topology.channels.{name}.delivery", what, "warning")
 
 

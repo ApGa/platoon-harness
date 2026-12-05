@@ -670,7 +670,7 @@ def post(
     is the hops of what a post follows when no `cause` can say so, as for a wait's notice."""
     cause = (*cause, *(() if carries is None else (carries.seq,)))
     channel, readers, generation, human = _audience(txn, stream)
-    by_runtime = subject is not None or wake is not None
+    by_runtime = subject is not None or wake is not None or txn.me.kind == "runtime"
     if txn.me.kind == "human" and channel.kind == "inbox" and not by_runtime:
         channel = channel.model_copy(update={"delivery": "steer"})
     audience = readers if channel.kind == "inbox" else tuple(reader for reader in readers if reader != txn.me.name)
@@ -709,7 +709,7 @@ def post(
         correlation=thread,
         runtime=by_runtime,
         data={
-            "sender": "runtime" if by_runtime or txn.me.kind == "runtime" else f"@{txn.me.name}",
+            "sender": "runtime" if by_runtime else f"@{txn.me.name}",
             "body": body,
             "thread": thread,
             "reply_to": reply_to,
@@ -739,7 +739,7 @@ def _concerns(txn: Txn, stream: str, audience: Sequence[str], gist: str, thread:
     wrote = set() if thread is None else txn.view(Deliveries).wrote_in(stream, thread)
     concerns: dict[str, str | None] = {}
     for reader in audience:
-        if re.search(rf"(?<![\w@.-])@{re.escape(reader)}(?![\w-]|\.\w)", gist):
+        if re.search(rf"(?<![\w@.-])@{re.escape(reader)}(?![\w-]|\.[\w-])", gist):
             concerns[reader] = "mention"
         elif f"@{reader}" in wrote:
             concerns[reader] = "thread"

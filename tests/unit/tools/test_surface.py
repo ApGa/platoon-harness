@@ -303,10 +303,24 @@ async def test_the_preamble_tells_an_agent_the_calls_limits_over_it(kernel, lead
 
     assert (
         "This session may make 800 model calls in all. Your role may make 200 model calls in all. "
-        "A compaction's calls are not among them. `session_status` says how many are left, and you are told as they "
-        "run down."
+        "A compaction's calls are not among them. `session_status` says how many are left. "
+        "You are told as they run down."
     ) in text
     assert "Your role" not in preamble(kernel, lead[0])
+
+
+async def test_the_preamble_tells_calls_limits_even_without_session_status(kernel, lead):
+    narrow = await spawn(kernel, "narrow", role="narrow", by=lead[0])
+    result_of(await kernel.submit(kernel.runtime, "budget.set", {"limits": {"calls": 800}}))
+    result_of(await kernel.submit(kernel.runtime, "budget.set", {"scope": "role:narrow", "limits": {"calls": 50}}))
+
+    text = preamble(kernel, narrow)
+
+    assert (
+        "This session may make 800 model calls in all. Your role may make 50 model calls in all. "
+        "A compaction's calls are not among them. You are told as they run down."
+    ) in text
+    assert "session_status" not in text
 
 
 async def test_the_preamble_points_a_shell_at_help(kernel, lead):

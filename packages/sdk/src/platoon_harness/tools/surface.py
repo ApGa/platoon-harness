@@ -273,19 +273,32 @@ def _ending(kernel: Kernel, agent: Principal) -> str:
     return _STAYING if status["parent"] is None else _ANSWERING.format(parent=status["parent"])
 
 
-def _calls(limits: Mapping[str, Mapping[str, float]]) -> str:
-    """The `calls` limits over an agent, by scope as `session.status` says them, as it is told them at launch."""
+def _calls(kernel: Kernel, agent: Principal) -> str:
+    """The `calls` limits over an agent, as it is told them at launch."""
+    if "budget.status" not in kernel.ops:
+        return ""
+    outcome = kernel.query(kernel.runtime, "budget.status", {})
+    if outcome.refusal is not None:
+        return ""
+    role = agent.role
+    if role is None and "agent.status" in kernel.ops:
+        found = kernel.query(kernel.runtime, "agent.status", {"agent": agent.name})
+        role = found.result["role"] if found.refusal is None else None
+    scopes = ("shared", *([f"role:{role}"] if role else ()))
+    limits = {row["scope"]: row["limit"] for row in outcome.result if row["unit"] == "calls"}
     told = [
-        f"{'This session' if scope == 'shared' else 'Your role'} may make {found['limit']:g} model calls in all."
-        for scope, found in limits.items()
+        f"{'This session' if scope == 'shared' else 'Your role'} may make {limits[scope]:g} model calls in all."
+        for scope in scopes
+        if scope in limits
     ]
     if not told:
         return ""
     return " ".join(
         [
             *told,
-            "A compaction's calls are not among them. `session.status` says how many are left, and "
-            "you are told as they run down.",
+            "A compaction's calls are not among them.",
+            "`session.status` says how many are left.",
+            "You are told as they run down.",
         ]
     )
 
@@ -338,8 +351,7 @@ def preamble(kernel: Kernel, agent: Principal, surface: Surface = tool_name, tem
             channels.result, "channels", lambda found: f"{found['name']} ({found['kind']})", surface("channel.list")
         )
     teach = _teacher(surface, kernel.ops, held)
-    if "session.status" in held and (status := kernel.query(agent, "session.status", {})).refusal is None:
-        values["calls"] = teach(_calls(status.result["calls"]))
+    values["calls"] = teach(_calls(kernel, agent))
     values["waiting"] = teach(_PARKING)
     if any("based_on" in op["schema"].get("properties", {}) for op in tools):
         values["citing"] = _CITING

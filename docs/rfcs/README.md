@@ -95,7 +95,7 @@ amended or extended an RFC.
 | [0079](0079-a-client-edits-the-project-s-team-file-in-place-from-fields-made-from-its-schema.md) | A client edits the project's team file in place, from fields made from its schema | Accepted |
 | [0080](0080-a-replay-is-a-read-only-copy-of-a-session-s-record-through-its-playhead.md) | A replay is a read-only copy of a session's record through its playhead | Accepted |
 | [0081](0081-platoon-harness-is-one-distribution-with-the-command-line-as-its-cli-extra.md) | platoon-harness is one distribution, with the command line as its cli extra | Accepted |
-| [0082](0082-a-topic-can-hand-each-reader-only-what-concerns-it.md) | A topic can hand each reader only what concerns it | Draft |
+| [0084](0084-a-topic-can-hand-each-reader-only-what-concerns-it.md) | A topic can hand each reader only what concerns it | Draft |
 
 `tests/unit/docs/test_rfcs.py` checks that this table lists every RFC with the title and status the RFC itself gives, so
 add the row in the same pull request as the RFC.

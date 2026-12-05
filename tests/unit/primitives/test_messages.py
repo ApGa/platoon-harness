@@ -907,7 +907,9 @@ async def test_a_threads_topic_hands_a_mention_to_whom_it_names(kernel):
     assert of_type(kernel, "message.sent")[-1].data["concerns"] == {"alice": "thread", "carol": "mention"}
 
 
-@pytest.mark.parametrize("gist", ["@carol-2 look", "mail carol@lab", "@carolyn look", "@carol.x look"])
+@pytest.mark.parametrize(
+    "gist", ["@carol-2 look", "mail carol@lab", "@carolyn look", "@carol.x look", "@carol.-x look"]
+)
 async def test_a_mention_is_the_whole_name(kernel, gist):
     alice, bob = await spawn(kernel, "alice"), await spawn(kernel, "bob")
     await spawn(kernel, "carol")

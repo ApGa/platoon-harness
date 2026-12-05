@@ -113,7 +113,7 @@ PRIMITIVES = (
         views=[SessionRecord, Counters],
     ),
     Extension("episode", ops=[sessions.open_episode, sessions.close_episode]),
-    Extension("budget", ops=[budgets.set_budget, lifecycle.lapse, budgets.budget_status], views=[Budgets]),
+    Extension("budget", ops=[lifecycle.set_budget, lifecycle.lapse, budgets.budget_status], views=[Budgets]),
     Extension(
         "agent",
         ops=[

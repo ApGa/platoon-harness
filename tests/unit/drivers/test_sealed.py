@@ -230,3 +230,12 @@ async def test_a_sealed_pi_compacts_once_its_context_passes_the_role_s_compact_a
     settings = json.loads((Path(launch["env"]["PI_CODING_AGENT_DIR"]) / "settings.json").read_text())
     window = json.loads(launch["env"]["PLATOON_HARNESS_PI"])["provider"][1]["models"][0]["contextWindow"]
     assert window - settings["compaction"]["reserveTokens"] == 128_000
+
+
+@pytest.mark.parametrize("compact_at", [0, -1, 2**53 - 1, 2**53])
+async def test_a_sealed_pi_refuses_compact_at_outside_the_stated_window(tmp_path, monkeypatch, compact_at):
+    _stand(tmp_path, monkeypatch)
+    gateway = Gateway(origin="http://127.0.0.1:9", bearer=Secret(BEARER), model="fake-model", tools=None)
+    spec = make_spec(tmp_path, goal="", model=gateway.model, access=gateway, compact_at=compact_at)
+    with pytest.raises(DriverError, match="`compact_at` must be between"):
+        await PiDriver().start(spec, Heard())

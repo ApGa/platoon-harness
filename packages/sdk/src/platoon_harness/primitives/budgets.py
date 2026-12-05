@@ -361,11 +361,8 @@ class SetBudget(Args):
     ] = {}
 
 
-@op("budget.set", on=lambda a: f"budget/{a.scope}")
-def set_budget(txn: Txn, a: SetBudget) -> None:
-    """Set a scope's limits and turn estimate, replacing what it had whole. Refused `invalid` for a `tokens` or `usd`
-    limit with no estimate in that unit, its own or, for a role, the shared one, which a turn nobody measured whole
-    could not be charged."""
+def apply_budget(txn: Txn, a: SetBudget) -> None:
+    """Record a scope's limits and turn estimate, replacing what it had whole, and arm the shared wall timer."""
     known = {**(txn.view(Budgets).estimate() if a.scope != "shared" else {}), **a.estimate}
     if missing := [unit for unit in _METERED if unit in a.limits and unit not in known]:
         raise Refused("invalid", f"a {missing[0]} limit needs an estimate in {missing[0]}")

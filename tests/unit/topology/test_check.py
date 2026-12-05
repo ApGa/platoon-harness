@@ -351,6 +351,59 @@ def test_compact_at_needs_a_driver_that_declares_it():
     assert "`claude` compacts by its own rule, and cannot be told to compact at 128000" in found[0]
 
 
+def test_a_threads_topic_warns_when_direct_messages_can_wake_too_many_readers():
+    team = Team.loads(
+        """
+        [roles.lead]
+        harness = "pi"
+        [roles.worker]
+        harness = "pi"
+        count = 9
+        delivery = "steer"
+        [topology.edges]
+        lead = ["role:worker"]
+        [topology.channels.talk]
+        kind = "topic"
+        writers = "role:lead"
+        readers = "role:worker"
+        delivery = "next-turn"
+        notify = "threads"
+        """
+    )
+    assert "topology.channels.talk.delivery: each new thread can wake 9 agents through their inboxes" in text(
+        warnings(team)
+    )
+
+
+def test_a_threads_topic_does_not_warn_when_no_single_writer_can_wake_too_many_readers():
+    team = Team.loads(
+        """
+        [roles.a]
+        harness = "pi"
+        [roles.b]
+        harness = "pi"
+        [roles.x]
+        harness = "pi"
+        count = 5
+        delivery = "steer"
+        [roles.y]
+        harness = "pi"
+        count = 5
+        delivery = "steer"
+        [topology.edges]
+        a = ["role:x"]
+        b = ["role:y"]
+        [topology.channels.talk]
+        kind = "topic"
+        writers = ["role:a", "role:b"]
+        readers = ["role:x", "role:y"]
+        delivery = "next-turn"
+        notify = "threads"
+        """
+    )
+    assert "topology.channels.talk.delivery" not in text(warnings(team))
+
+
 def test_an_unknown_preset_gets_a_did_you_mean_at_load():
     with pytest.raises(ConfigError, match=r"unknown preset `blackbord`\. Did you mean `blackboard`\?"):
         Team.loads('[roles.a]\nharness = "pi"\n[topology.blackbord]\nrole = "a"')

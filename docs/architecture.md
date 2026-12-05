@@ -717,7 +717,7 @@ Each statement here is a promise with a test.
   read, though an offer still hands over what comes before an entry it wants, as every offer does. A handover says when an
   entry mentions its reader or is in a thread its reader wrote in. `channel.create` takes `@agent` among its readers and
   writers, one agent its creator may message, so an agent can make a conversation with the peers it names. See
-  [RFC 0082](rfcs/0082-a-topic-can-hand-each-reader-only-what-concerns-it.md).
+  [RFC 0084](rfcs/0084-a-topic-can-hand-each-reader-only-what-concerns-it.md).
 - **Entries** are a capped `gist` plus an optional body, which a row says it has with `body: true` and `blob.get` reads by the
   entry's ref. A digest shows gists. Exposure of a gist is recorded separately from exposure of a body, and each names the event
   it showed by its ref, a body's with the lines shown.
